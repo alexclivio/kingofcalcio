@@ -28,7 +28,15 @@ function mapStatus(apiStatus: string): 'finished' | 'cancelled' | 'postponed' | 
   }
 }
 
-export async function scoreResults(): Promise<{ scored: number; voided: number }> {
+export interface ScoreResultsSummary {
+  matchesChecked: number;
+  matchesUpdated: number;
+  predictionsScored: number;
+  durationMs: number;
+}
+
+export async function scoreResults(): Promise<ScoreResultsSummary> {
+  const start = Date.now();
   const token = process.env.FOOTBALL_DATA_TOKEN;
   if (!token) throw new Error('FOOTBALL_DATA_TOKEN is not set');
 
@@ -57,8 +65,8 @@ export async function scoreResults(): Promise<{ scored: number; voided: number }
     .from(matches)
     .where(lte(matches.kickoffAt, twoHoursAgo));
 
-  let scored = 0;
-  let voided = 0;
+  let matchesUpdated = 0;
+  let predictionsScored = 0;
 
   for (const match of candidateMatches) {
     const apiMatch = apiByExtId.get(match.externalId);
@@ -93,13 +101,15 @@ export async function scoreResults(): Promise<{ scored: number; voided: number }
       })
       .where(eq(matches.id, match.id));
 
+    matchesUpdated++;
+
     if (isCancelled) {
       // Void: set all predictions for this match to 0 points, null result
       await db
         .update(predictions)
         .set({ points: 0, result: sql`NULL`, updatedAt: new Date() })
         .where(eq(predictions.matchId, match.id));
-      voided++;
+      console.log(`[score-results] voided match id=${match.id} (cancelled)`);
       continue;
     }
 
@@ -124,10 +134,18 @@ export async function scoreResults(): Promise<{ scored: number; voided: number }
         .update(predictions)
         .set({ points, result, updatedAt: new Date() })
         .where(eq(predictions.id, pred.id));
+      predictionsScored++;
     }
 
-    scored++;
+    console.log(`[score-results] scored match id=${match.id} ${newHomeScore}-${newAwayScore}: ${matchPredictions.length} predictions`);
   }
 
-  return { scored, voided };
+  const summary: ScoreResultsSummary = {
+    matchesChecked: candidateMatches.length,
+    matchesUpdated,
+    predictionsScored,
+    durationMs: Date.now() - start,
+  };
+  console.log('[score-results]', summary);
+  return summary;
 }

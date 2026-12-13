@@ -38,14 +38,26 @@ function requireJobSecret(req: Request, res: Response): boolean {
 
 app.post('/api/jobs/sync-fixtures', async (req: Request, res: Response) => {
   if (!requireJobSecret(req, res)) return;
-  const result = await syncFixtures();
-  res.json({ ok: true, ...result });
+  const t0 = Date.now();
+  try {
+    const result = await syncFixtures();
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error('[sync-fixtures] error', err);
+    res.status(500).json({ ok: false, error: String(err), durationMs: Date.now() - t0 });
+  }
 });
 
 app.post('/api/jobs/score-results', async (req: Request, res: Response) => {
   if (!requireJobSecret(req, res)) return;
-  const result = await scoreResults();
-  res.json({ ok: true, ...result });
+  const t0 = Date.now();
+  try {
+    const result = await scoreResults();
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error('[score-results] error', err);
+    res.status(500).json({ ok: false, error: String(err), durationMs: Date.now() - t0 });
+  }
 });
 
 export { app };

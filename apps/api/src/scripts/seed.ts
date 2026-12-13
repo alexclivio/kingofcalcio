@@ -283,8 +283,8 @@ if (skipScore) {
   console.log();
 } else {
   console.log('\nScoring via scoreResults()...');
-  const { scored, voided } = await scoreResults();
-  console.log(`  Scored ${scored} match(es), voided ${voided}.`);
+  const { matchesUpdated, predictionsScored } = await scoreResults();
+  console.log(`  Updated ${matchesUpdated} match(es), scored ${predictionsScored} prediction(s).`);
 }
 
 // ── Step 8: print expected vs actual table ────────────────────────────────────

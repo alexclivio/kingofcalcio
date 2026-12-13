@@ -41,7 +41,14 @@ function mapStatus(apiStatus: string): MatchStatus {
   }
 }
 
-export async function syncFixtures(): Promise<{ teams: number; matches: number }> {
+export interface SyncFixturesSummary {
+  teamsUpserted: number;
+  matchesUpserted: number;
+  durationMs: number;
+}
+
+export async function syncFixtures(): Promise<SyncFixturesSummary> {
+  const start = Date.now();
   const token = process.env.FOOTBALL_DATA_TOKEN;
   if (!token) throw new Error('FOOTBALL_DATA_TOKEN is not set');
 
@@ -56,7 +63,7 @@ export async function syncFixtures(): Promise<{ teams: number; matches: number }
   // Some API entries lack a matchday (e.g. cup-style rounds); skip them
   const apiMatches = data.matches.filter(m => m.matchday !== null);
 
-  if (apiMatches.length === 0) return { teams: 0, matches: 0 };
+  if (apiMatches.length === 0) return { teamsUpserted: 0, matchesUpserted: 0, durationMs: Date.now() - start };
 
   const season = parseInt(apiMatches[0].season.startDate.slice(0, 4), 10);
 
@@ -124,5 +131,11 @@ export async function syncFixtures(): Promise<{ teams: number; matches: number }
       },
     });
 
-  return { teams: teamMap.size, matches: matchRows.length };
+  const summary: SyncFixturesSummary = {
+    teamsUpserted: teamMap.size,
+    matchesUpserted: matchRows.length,
+    durationMs: Date.now() - start,
+  };
+  console.log('[sync-fixtures]', summary);
+  return summary;
 }
