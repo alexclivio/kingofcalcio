@@ -30,33 +30,36 @@ app.use('/api', leaderboardRouter);
 function requireJobSecret(req: Request, res: Response): boolean {
   const secret = process.env.JOB_SECRET;
   if (!secret || req.headers['x-job-secret'] !== secret) {
-    res.status(401).json({ error: 'Unauthorized' });
+    res.status(401).json({ ok: false, error: 'unauthorized' });
     return false;
   }
   return true;
 }
 
+function shortError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.slice(0, 200);
+}
+
 app.post('/api/jobs/sync-fixtures', async (req: Request, res: Response) => {
   if (!requireJobSecret(req, res)) return;
-  const t0 = Date.now();
   try {
     const result = await syncFixtures();
     res.json({ ok: true, ...result });
   } catch (err) {
     console.error('[sync-fixtures] error', err);
-    res.status(500).json({ ok: false, error: String(err), durationMs: Date.now() - t0 });
+    res.status(500).json({ ok: false, error: shortError(err) });
   }
 });
 
 app.post('/api/jobs/score-results', async (req: Request, res: Response) => {
   if (!requireJobSecret(req, res)) return;
-  const t0 = Date.now();
   try {
     const result = await scoreResults();
     res.json({ ok: true, ...result });
   } catch (err) {
     console.error('[score-results] error', err);
-    res.status(500).json({ ok: false, error: String(err), durationMs: Date.now() - t0 });
+    res.status(500).json({ ok: false, error: shortError(err) });
   }
 });
 

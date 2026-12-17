@@ -27,10 +27,14 @@ import { matches, predictions, user } from '../../db/schema';
 const TEST_SECRET = 'test-job-secret';
 const testUserId = `test-${randomUUID()}`;
 
-// A past match (kickoffAt > 2h ago) used for the score-results test
+// Past matches used by tests
 let pastMatchExternalId: number | null = null;
 let pastMatchDbId: number | null = null;
 let testPredictionId: number | null = null;
+
+// Many past matches for the bulk size test
+let bulkMatchIds: { id: number; externalId: number; season: number; round: number }[] = [];
+let bulkPredictionIds: number[] = [];
 
 // ── Setup / teardown ──────────────────────────────────────────────────────────
 
@@ -85,6 +89,34 @@ beforeAll(async () => {
     .returning({ id: predictions.id });
 
   if (pred) testPredictionId = pred.id;
+
+  // Grab up to 20 more past matches for the bulk test
+  const threeHoursAgoBulk = new Date(Date.now() - 3 * 60 * 60 * 1000);
+  bulkMatchIds = await db
+    .select({ id: matches.id, externalId: matches.externalId, season: matches.season, round: matches.round })
+    .from(matches)
+    .where(and(
+      eq(matches.season, latestSeason.season),
+      lte(matches.kickoffAt, threeHoursAgoBulk),
+    ))
+    .limit(20);
+
+  if (bulkMatchIds.length > 0) {
+    const bulkPreds = await db
+      .insert(predictions)
+      .values(bulkMatchIds.map(m => ({
+        userId: testUserId,
+        matchId: m.id,
+        season: m.season,
+        round: m.round,
+        homeGoals: 1,
+        awayGoals: 1,
+        isBanker: false,
+      })))
+      .onConflictDoNothing()
+      .returning({ id: predictions.id });
+    bulkPredictionIds = bulkPreds.map(p => p.id);
+  }
 });
 
 afterEach(() => {
@@ -104,9 +136,8 @@ function jobHeaders() {
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
-describe('POST /api/jobs/sync-fixtures response shape', () => {
-  it('returns small JSON with no array fields', async () => {
-    // Mock fetch so the test doesn't hit the real football-data.org API
+describe('POST /api/jobs/sync-fixtures', () => {
+  it('success: small JSON with only number fields', async () => {
     vi.stubGlobal('fetch', async () => ({
       ok: true,
       json: async () => ({ matches: [] }),
@@ -121,16 +152,44 @@ describe('POST /api/jobs/sync-fixtures response shape', () => {
     expect(typeof res.body.teamsUpserted).toBe('number');
     expect(typeof res.body.matchesUpserted).toBe('number');
     expect(typeof res.body.durationMs).toBe('number');
-    // No arrays in the response
     for (const v of Object.values(res.body)) {
       expect(Array.isArray(v)).toBe(false);
     }
-    expect(JSON.stringify(res.body).length).toBeLessThan(500);
+    const bytes = Buffer.byteLength(JSON.stringify(res.body), 'utf8');
+    expect(bytes).toBeLessThan(500);
+  });
+
+  it('error: returns { ok:false, error } under 500 bytes, never HTML', async () => {
+    vi.stubGlobal('fetch', async () => { throw new Error('simulated network failure'); });
+
+    const res = await request(app)
+      .post('/api/jobs/sync-fixtures')
+      .set(jobHeaders());
+
+    expect(res.status).toBe(500);
+    expect(res.body.ok).toBe(false);
+    expect(typeof res.body.error).toBe('string');
+    expect(res.body.error.length).toBeLessThanOrEqual(200);
+    expect(res.text).not.toMatch(/<html/i);
+    const bytes = Buffer.byteLength(JSON.stringify(res.body), 'utf8');
+    expect(bytes).toBeLessThan(500);
+  });
+
+  it('auth failure: returns { ok:false, error:"unauthorized" } with 401', async () => {
+    const res = await request(app)
+      .post('/api/jobs/sync-fixtures')
+      .set('x-job-secret', 'wrong-secret');
+
+    expect(res.status).toBe(401);
+    expect(res.body.ok).toBe(false);
+    expect(res.body.error).toBe('unauthorized');
+    const bytes = Buffer.byteLength(JSON.stringify(res.body), 'utf8');
+    expect(bytes).toBeLessThan(500);
   });
 });
 
-describe('POST /api/jobs/score-results response shape', () => {
-  it('returns small JSON with no array fields', async () => {
+describe('POST /api/jobs/score-results', () => {
+  it('success with 0 matches: small JSON', async () => {
     vi.stubGlobal('fetch', async () => ({
       ok: true,
       json: async () => ({ matches: [] }),
@@ -149,7 +208,85 @@ describe('POST /api/jobs/score-results response shape', () => {
     for (const v of Object.values(res.body)) {
       expect(Array.isArray(v)).toBe(false);
     }
-    expect(JSON.stringify(res.body).length).toBeLessThan(500);
+    const bytes = Buffer.byteLength(JSON.stringify(res.body), 'utf8');
+    expect(bytes).toBeLessThan(500);
+  });
+
+  it('success with many matches and predictions: response still under 500 bytes', async () => {
+    if (bulkMatchIds.length === 0) {
+      console.warn('Skipping: no bulk past matches found in DB');
+      return;
+    }
+
+    // Reset bulk matches to unscored
+    for (const m of bulkMatchIds) {
+      await db
+        .update(matches)
+        .set({ status: 'scheduled', homeScore: null, awayScore: null, scoredAt: null })
+        .where(eq(matches.id, m.id));
+    }
+
+    // Mock fetch: return all bulk matches as FINISHED 2-0
+    const apiMatches = bulkMatchIds.map(m => ({
+      id: m.externalId,
+      status: 'FINISHED',
+      score: { fullTime: { home: 2, away: 0 } },
+    }));
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      json: async () => ({ matches: apiMatches }),
+    }));
+
+    const res = await request(app)
+      .post('/api/jobs/score-results')
+      .set(jobHeaders());
+
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+    expect(res.body.matchesUpdated).toBeGreaterThanOrEqual(bulkMatchIds.length);
+    expect(res.body.predictionsScored).toBeGreaterThanOrEqual(bulkPredictionIds.length);
+
+    // No arrays; body stays tiny even with many scored matches/predictions
+    for (const v of Object.values(res.body)) {
+      expect(Array.isArray(v)).toBe(false);
+    }
+    const bytes = Buffer.byteLength(JSON.stringify(res.body), 'utf8');
+    console.log(`score-results bulk response: ${bytes} bytes, body: ${JSON.stringify(res.body)}`);
+    expect(bytes).toBeLessThan(500);
+  });
+
+  it('error: returns { ok:false, error } under 500 bytes even when football-data.org returns a large HTML error page', async () => {
+    // Simulate football-data.org returning a large HTML 429 page whose JSON parse throws
+    const largeHtml = '<!DOCTYPE html><html>' + 'x'.repeat(5000) + '</html>';
+    vi.stubGlobal('fetch', async () => ({
+      ok: false,
+      status: 429,
+      json: async () => { throw new SyntaxError(`Unexpected token '<', "${largeHtml.slice(0, 100)}"... is not valid JSON`); },
+    }));
+
+    const res = await request(app)
+      .post('/api/jobs/score-results')
+      .set(jobHeaders());
+
+    expect(res.status).toBe(500);
+    expect(res.body.ok).toBe(false);
+    expect(typeof res.body.error).toBe('string');
+    expect(res.body.error.length).toBeLessThanOrEqual(200);
+    expect(res.text).not.toMatch(/<html/i);
+    const bytes = Buffer.byteLength(JSON.stringify(res.body), 'utf8');
+    expect(bytes).toBeLessThan(500);
+  });
+
+  it('auth failure: returns { ok:false, error:"unauthorized" } with 401', async () => {
+    const res = await request(app)
+      .post('/api/jobs/score-results')
+      .set('x-job-secret', 'wrong-secret');
+
+    expect(res.status).toBe(401);
+    expect(res.body.ok).toBe(false);
+    expect(res.body.error).toBe('unauthorized');
+    const bytes = Buffer.byteLength(JSON.stringify(res.body), 'utf8');
+    expect(bytes).toBeLessThan(500);
   });
 });
 
