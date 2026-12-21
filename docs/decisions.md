@@ -134,23 +134,42 @@ Alternatives considered: computing the table in SQL from `matches` (rejected for
 
 ---
 
-## Team form is computed from our matches, not taken from the API
+## Team form is per round, computed from our matches
 
-Each team's last five results (W/D/L, oldest first so the most recent is on the right) are
-computed on read by a pure `computeForm()` function from our own finished matches. The
-API's `form` field is `null` on the v4 free tier, and computing it means form always agrees
-with the scores shown on the cards. Cancelled/awarded matches don't count (they are void in
-our game). Nothing is stored, so there is nothing to keep in sync.
+Each match card shows the two teams' form **going into that round**: for round N, their
+results in rounds N-5 … N-1. It's computed on read by a pure `computeRoundForm()` from our own
+finished matches; nothing is stored. (The API's `form` field is `null` on the v4 free tier.)
+
+- **By round, not by date.** A slot belongs to the round the match was scheduled in, so a
+  postponed match played weeks later fills its own round's slot.
+- **Five fixed slots**, oldest on the left, round N-1 on the right. A round with no finished
+  match (e.g. postponed, not yet played) is a hollow box, visually distinct from a draw.
+  Cancelled/awarded matches are void in our game, so they don't count either.
+- **Rounds 1–5** show a single "–": there aren't five previous rounds.
+- **League position** is today's table, so it's shown only on the current and open rounds
+  and hidden on past (and future) rounds, where it would be misleading.
+
+Changed from the first version, which showed every team's latest five results on every
+round. On a past round that described matches played *after* it, which is wrong for a page
+about that round.
+
+Alternatives considered: storing form per team per round (more data to keep in sync with
+rescheduled/corrected results, for something cheap to compute); left-padding missing results
+(hides *which* round is missing).
 
 ---
 
-## Separate `GET /api/standings` endpoint
+## Separate endpoints for the table and for form
 
-Position and form are served by their own public endpoint rather than added to every match in
-`GET /api/rounds/:season/:round/matches`. One request feeds both the table and all the cards
-(the client looks teams up by id), the matches endpoint and leaderboard stay unchanged, and the
-table can be shown on other pages later. `teams` also gained a nullable `tla` column (e.g.
-"INT") for the compact mobile table.
+- `GET /api/standings?season=`: today's table. Doesn't depend on the round, so the fixtures
+  page fetches it once per season.
+- `GET /api/rounds/:season/:round/form`: every team's form going into round N, fetched for
+  the round being viewed. `teams` is `null` for rounds 1–5.
+
+Neither is folded into `GET /api/rounds/:season/:round/matches`: that endpoint and the
+leaderboard stay unchanged, and each piece can be cached/refetched on its own schedule.
+`teams` also gained a nullable `tla` column (e.g. "INT") for the compact mobile table; the UI
+falls back to the first three letters of the short name when it's missing.
 
 ---
 

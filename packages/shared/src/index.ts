@@ -69,8 +69,29 @@ export interface StandingRow {
   goalsAgainst: number;
   goalDifference: number;
   points: number;
-  /** Up to the last 5 finished league matches, oldest first (most recent on the right). */
-  form: FormResult[];
+}
+
+/** Number of previous rounds that make up a team's form. */
+export const FORM_ROUNDS = 5;
+
+export interface TeamRoundForm {
+  teamId: number;
+  /**
+   * Always FORM_ROUNDS slots, one per previous round, oldest first:
+   * results[0] is round N-5, results[4] is round N-1 (most recent on the right).
+   * null = no finished match for this team in that round (e.g. postponed, not yet played).
+   */
+  results: (FormResult | null)[];
+}
+
+/** GET /api/rounds/:season/:round/form: each team's form going into round N. */
+export interface RoundFormResponse {
+  season: number;
+  round: number;
+  /** First round counted (N-5); null when there aren't 5 previous rounds. */
+  fromRound: number | null;
+  /** null for rounds 1–5: there aren't 5 previous rounds, the UI shows "–". */
+  teams: TeamRoundForm[] | null;
 }
 
 export interface StandingsResponse {
@@ -346,4 +367,24 @@ export function computeDisplayRound(info: OpenRoundResponse, now: Date): Display
     return { round: currentRound, showBanner: true, bannerNextRound: openRound };
   }
   return { round: openRound, showBanner: false };
+}
+
+// ── Display helpers (Serie A table / team labels) ────────────────────────────
+
+/** 1 → "1st", 2 → "2nd", 11 → "11th", 21 → "21st". */
+export function ordinal(n: number): string {
+  const lastTwo = n % 100;
+  if (lastTwo >= 11 && lastTwo <= 13) return `${n}th`;
+  const suffix = ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+  return `${n}${suffix}`;
+}
+
+/** Three-letter team code: the API's tla, or the first 3 letters of the short name. */
+export function teamCode(team: Pick<TeamDto, 'tla' | 'shortName'>): string {
+  return team.tla ?? team.shortName.slice(0, 3).toUpperCase();
+}
+
+/** 2026 → "2026/27". */
+export function formatSeasonLabel(season: number): string {
+  return `${season}/${String((season + 1) % 100).padStart(2, '0')}`;
 }

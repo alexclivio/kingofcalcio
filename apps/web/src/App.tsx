@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import type { MatchDto, MeResponse, OpenRoundResponse, PredictionDto, RoundMatchesResponse } from '@footyprophet/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { MatchDto, MeResponse, OpenRoundResponse, PredictionDto, RoundFormResponse, RoundMatchesResponse, StandingsResponse } from '@footyprophet/shared';
 import { RESERVED_USERNAMES, computeDisplayRound, computeRoundStatusLine, parseKickoff, validateUsernameFormat } from '@footyprophet/shared';
 import { apiFetch } from './api';
 import Layout from './Layout';
+import StandingsTable from './StandingsTable';
+import { TeamLabel, type TeamMeta } from './TeamLabel';
 import './App.css';
 
 const MAX_ROUND = 38;
@@ -62,15 +64,19 @@ function IconLock() {
 
 // ── Prediction card (open round, not locked, signed in with username) ─────────
 
+/** Position + form to show under a team name, for the round being viewed. */
+type TeamMetaLookup = (teamId: number) => TeamMeta;
+
 interface PredictionCardProps {
   match: MatchDto;
+  teamMeta: TeamMetaLookup;
   season: number;
   bankerIsLocked: boolean;
   onPredictionSaved: (matchId: number, pred: PredictionDto) => void;
   onBankerChange: (newBankerMatchId: number) => () => void;
 }
 
-function PredictionCard({ match, season, bankerIsLocked, onPredictionSaved, onBankerChange }: PredictionCardProps) {
+function PredictionCard({ match, teamMeta, season, bankerIsLocked, onPredictionSaved, onBankerChange }: PredictionCardProps) {
   const { homeTeam, awayTeam } = match;
   const isBanker = match.prediction?.isBanker ?? false;
 
@@ -243,12 +249,7 @@ function PredictionCard({ match, season, bankerIsLocked, onPredictionSaved, onBa
 
       {/* Row 3: Home team + stepper */}
       <div className="card-row-team">
-        <span className="team-label">
-          <span className="chip" aria-hidden="true">
-            {homeTeam.crestUrl && <img src={homeTeam.crestUrl} alt="" />}
-          </span>
-          <span className="team-name">{homeTeam.shortName}</span>
-        </span>
+        <TeamLabel team={homeTeam} meta={teamMeta(homeTeam.id)} />
         <div className="stepper-group">
           <button className="stepper-btn" style={{ visibility: stepVis }} onClick={() => handleGoalChange('home', -1)} aria-label="Fewer home goals">−</button>
           <span className="stepper-val" style={{ color: homeGoals === null ? 'var(--muted)' : 'var(--text)' }}>
@@ -261,12 +262,7 @@ function PredictionCard({ match, season, bankerIsLocked, onPredictionSaved, onBa
 
       {/* Row 4: Away team + stepper */}
       <div className="card-row-team">
-        <span className="team-label">
-          <span className="chip" aria-hidden="true">
-            {awayTeam.crestUrl && <img src={awayTeam.crestUrl} alt="" />}
-          </span>
-          <span className="team-name">{awayTeam.shortName}</span>
-        </span>
+        <TeamLabel team={awayTeam} meta={teamMeta(awayTeam.id)} />
         <div className="stepper-group">
           <button className="stepper-btn" style={{ visibility: stepVis }} onClick={() => handleGoalChange('away', -1)} aria-label="Fewer away goals">−</button>
           <span className="stepper-val" style={{ color: awayGoals === null ? 'var(--muted)' : 'var(--text)' }}>
@@ -301,7 +297,7 @@ function PredictionCard({ match, season, bankerIsLocked, onPredictionSaved, onBa
 // ── Fixture card (locked / past / future / signed-out) ───────────────────────
 // Same 5-row structure as PredictionCard so all cards have the same height.
 
-function FixtureCard({ match, isSignedIn }: { match: MatchDto; isSignedIn: boolean }) {
+function FixtureCard({ match, teamMeta, isSignedIn }: { match: MatchDto; teamMeta: TeamMetaLookup; isSignedIn: boolean }) {
   const { homeTeam, awayTeam } = match;
   const isFinished = match.status === 'finished';
   const isBanker = match.prediction?.isBanker === true;
@@ -376,12 +372,7 @@ function FixtureCard({ match, isSignedIn }: { match: MatchDto; isSignedIn: boole
 
       {/* Row 3: Home team */}
       <div className="card-row-team">
-        <span className="team-label">
-          <span className="chip" aria-hidden="true">
-            {homeTeam.crestUrl && <img src={homeTeam.crestUrl} alt="" />}
-          </span>
-          <span className="team-name">{homeTeam.shortName}</span>
-        </span>
+        <TeamLabel team={homeTeam} meta={teamMeta(homeTeam.id)} />
         <div className="stepper-group">
           <button className="stepper-btn" style={{ visibility: 'hidden' }} aria-hidden="true" tabIndex={-1}>−</button>
           <span className="stepper-val" style={{ color: homePickVal !== undefined ? 'var(--text)' : 'var(--muted)' }}>
@@ -394,12 +385,7 @@ function FixtureCard({ match, isSignedIn }: { match: MatchDto; isSignedIn: boole
 
       {/* Row 4: Away team */}
       <div className="card-row-team">
-        <span className="team-label">
-          <span className="chip" aria-hidden="true">
-            {awayTeam.crestUrl && <img src={awayTeam.crestUrl} alt="" />}
-          </span>
-          <span className="team-name">{awayTeam.shortName}</span>
-        </span>
+        <TeamLabel team={awayTeam} meta={teamMeta(awayTeam.id)} />
         <div className="stepper-group">
           <button className="stepper-btn" style={{ visibility: 'hidden' }} aria-hidden="true" tabIndex={-1}>−</button>
           <span className="stepper-val" style={{ color: awayPickVal !== undefined ? 'var(--text)' : 'var(--muted)' }}>
@@ -425,6 +411,7 @@ function FixtureCard({ match, isSignedIn }: { match: MatchDto; isSignedIn: boole
 
 function MatchCard({
   match,
+  teamMeta,
   season,
   roundState,
   currentUser,
@@ -433,6 +420,7 @@ function MatchCard({
   onBankerChange,
 }: {
   match: MatchDto;
+  teamMeta: TeamMetaLookup;
   season: number | null;
   roundState: RoundState;
   currentUser: MeResponse | null | undefined;
@@ -452,6 +440,7 @@ function MatchCard({
     return (
       <PredictionCard
         match={match}
+        teamMeta={teamMeta}
         season={season}
         bankerIsLocked={bankerIsLocked}
         onPredictionSaved={onPredictionSaved}
@@ -460,7 +449,7 @@ function MatchCard({
     );
   }
 
-  return <FixtureCard match={match} isSignedIn={currentUser !== null && currentUser !== undefined} />;
+  return <FixtureCard match={match} teamMeta={teamMeta} isSignedIn={currentUser !== null && currentUser !== undefined} />;
 }
 
 // ── App ──────────────────────────────────────────────────────────────────────
@@ -476,6 +465,7 @@ export default function App() {
   // Round state
   const [season, setSeason] = useState<number | null>(null);
   const [openRound, setOpenRound] = useState<number | null>(null);
+  const [currentRound, setCurrentRound] = useState<number | null>(null);
   const [displayRound, setDisplayRound] = useState<number | null>(getUrlRound());
   // Capture the URL round present on mount (before any replaceState calls) so that
   // a stale-while-revalidate second load can still apply the fresh auto-default.
@@ -483,6 +473,12 @@ export default function App() {
   const [roundMatches, setRoundMatches] = useState<RoundMatchesResponse>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Serie A table: fetched once per season (it's today's table, whatever round is viewed).
+  // Form: fetched per viewed round (results from the 5 rounds before it).
+  // If either fails the page still works: that part is simply not shown.
+  const [standings, setStandings] = useState<StandingsResponse | null>(null);
+  const [roundForm, setRoundForm] = useState<RoundFormResponse | null>(null);
 
   useEffect(() => {
     apiFetch<MeResponse>('/api/me')
@@ -525,6 +521,7 @@ export default function App() {
       .then(info => {
         setSeason(info.season);
         setOpenRound(info.round);
+        setCurrentRound(info.currentRound);
         const { round: defaultRound } = computeDisplayRound(info, new Date());
         // Use the original URL round (not the one replaceState may have written) so
         // a stale-while-revalidate second fire still applies the fresh auto-default.
@@ -538,6 +535,24 @@ export default function App() {
         setLoading(false);
       });
   }, []);
+
+  useEffect(() => {
+    if (season === null) return;
+    let cancelled = false;
+    apiFetch<StandingsResponse>(`/api/standings?season=${season}`)
+      .then(data => { if (!cancelled) setStandings(data); })
+      .catch(() => { if (!cancelled) setStandings(null); });
+    return () => { cancelled = true; };
+  }, [season]);
+
+  useEffect(() => {
+    if (season === null || displayRound === null) return;
+    let cancelled = false;
+    apiFetch<RoundFormResponse>(`/api/rounds/${season}/${displayRound}/form`)
+      .then(data => { if (!cancelled) setRoundForm(data); })
+      .catch(() => { if (!cancelled) setRoundForm(null); });
+    return () => { cancelled = true; };
+  }, [season, displayRound]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -588,6 +603,29 @@ export default function App() {
     : 'future';
 
   const isSignedIn = currentUser !== null && currentUser !== undefined;
+
+  // Position is today's table, so it's only meaningful on the current and open rounds.
+  const showPosition = displayRound !== null && (displayRound === currentRound || displayRound === openRound);
+  const positionByTeam = useMemo(
+    () => new Map((standings?.rows ?? []).map(r => [r.team.id, r.position])),
+    [standings],
+  );
+  // Ignore a form response for a different round (the previous one, while the new one loads),
+  // so a card never shows another round's form.
+  const viewedForm = roundForm && roundForm.season === season && roundForm.round === displayRound
+    ? roundForm
+    : null;
+  const formByTeam = useMemo(
+    () => new Map((viewedForm?.teams ?? []).map(t => [t.teamId, t.results])),
+    [viewedForm],
+  );
+  const teamMeta: TeamMetaLookup = (teamId) => ({
+    position: showPosition ? positionByTeam.get(teamId) ?? null : null,
+    form: viewedForm === null ? undefined          // loading or failed: hide
+      : viewedForm.teams === null ? null           // rounds 1–5: "–"
+      : formByTeam.get(teamId) ?? undefined,
+    fromRound: viewedForm?.fromRound ?? null,
+  });
 
   const predictedCount = roundMatches.filter(m => m.prediction !== null).length;
   const roundPoints = roundMatches.reduce((sum, m) => sum + (m.prediction?.points ?? 0), 0);
@@ -744,6 +782,9 @@ export default function App() {
           </div>
         )}
 
+        {/* Serie A table, mobile: compact, between stats and the 2× hint */}
+        {standings && <StandingsTable data={standings} compact className="only-mobile" />}
+
         {/* Hint row — open round (signed-in with username) or future round */}
         {!loading && (
           roundState === 'open' && isSignedIn && currentUser.username !== null
@@ -770,6 +811,7 @@ export default function App() {
                 <MatchCard
                   key={m.id}
                   match={m}
+                  teamMeta={teamMeta}
                   season={season}
                   roundState={roundState}
                   currentUser={currentUser}
@@ -781,6 +823,9 @@ export default function App() {
             </div>
           </>
         )}
+
+        {/* Serie A table, desktop. Interim placement below the cards; step 6 moves it into a side panel. */}
+        {standings && <StandingsTable data={standings} className="only-desktop" />}
       </main>
     </Layout>
   );

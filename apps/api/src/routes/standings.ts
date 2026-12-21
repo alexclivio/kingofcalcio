@@ -1,10 +1,9 @@
-import { asc, desc, eq, and } from 'drizzle-orm';
+import { asc, desc, eq } from 'drizzle-orm';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { StandingRow, StandingsResponse } from '@footyprophet/shared';
 import { db } from '../db/index';
 import { matches, standings, teams } from '../db/schema';
-import { computeForm } from '../lib/computeForm';
 
 const router = Router();
 
@@ -13,7 +12,7 @@ const querySchema = z.object({
   season: z.string().regex(/^\d{4}$/, 'season must be a 4-digit year').optional(),
 });
 
-// Public: the Serie A table plus each team's last-5 form.
+// Public: the Serie A table (today's). Per-round form lives at /rounds/:season/:round/form.
 router.get('/standings', async (req: Request, res: Response) => {
   const parsed = querySchema.safeParse(req.query);
   if (!parsed.success) {
@@ -60,21 +59,6 @@ router.get('/standings', async (req: Request, res: Response) => {
     .where(eq(standings.season, season))
     .orderBy(asc(standings.position));
 
-  // Form comes from our own finished matches (football-data.org's `form` field is null on v4).
-  const finishedMatches = await db
-    .select({
-      homeTeamId: matches.homeTeamId,
-      awayTeamId: matches.awayTeamId,
-      homeScore: matches.homeScore,
-      awayScore: matches.awayScore,
-      status: matches.status,
-      kickoffAt: matches.kickoffAt,
-    })
-    .from(matches)
-    .where(and(eq(matches.season, season), eq(matches.status, 'finished')));
-
-  const form = computeForm(finishedMatches, tableRows.map(r => r.teamId));
-
   // All rows are written in one statement, so they share an updated_at; take the oldest to be safe.
   const updatedAt = tableRows.length === 0
     ? null
@@ -100,7 +84,6 @@ router.get('/standings', async (req: Request, res: Response) => {
       goalsAgainst: r.goalsAgainst,
       goalDifference: r.goalDifference,
       points: r.points,
-      form: form.get(r.teamId) ?? [],
     })),
   };
   res.json(result);

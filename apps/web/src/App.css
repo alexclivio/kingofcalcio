@@ -22,6 +22,14 @@
   --banker-border2: #FED7AA;
   --banker-strong:  #7C2D12;
   --accent-text:    #15803D;
+  --thead:          #FAFBFC;
+  --border2:        #D1D5DB;
+  /* Form chips (W/D/L). Darker than the mockup's #16A34A / #9CA3AF so the white
+     letter stays readable (≥ 4.5:1); the letter means colour is never the only cue. */
+  --form-win:       #15803D;
+  --form-draw:      #6B7280;
+  --form-loss:      #DC2626;
+  --form-text:      #FFFFFF;
 }
 
 html[data-theme="dark"] {
@@ -45,6 +53,12 @@ html[data-theme="dark"] {
   --banker-border2: #7C2D12;
   --banker-strong:  #FED7AA;
   --accent-text:    #4ADE80;
+  --thead:          #0F1623;
+  --border2:        #374151;
+  --form-win:       #15803D;
+  --form-draw:      #4B5563;
+  --form-loss:      #B91C1C;
+  --form-text:      #FFFFFF;
 }
 
 /* ── Reset ── */
@@ -302,6 +316,10 @@ body {
 
 .card--banker { border-color: var(--banker-border); }
 
+/* Each card is a size container so its team rows can adapt to the card's own
+   width (grid column or phone), not the viewport's. See the @container rule below. */
+.card { container-type: inline-size; }
+
 /* Row 1 — kickoff time / badge */
 .card-row-top {
   display: flex;
@@ -396,6 +414,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   min-height: 44px;
 }
 
@@ -408,11 +427,91 @@ body {
   font-weight: 600;
 }
 
+.team-label__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
 .team-name {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Position + last-5 form under the team name (fits inside the 44px row) */
+.team-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.team-meta__pos {
+  min-width: 24px; /* fits "20th" */
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.form {
+  display: flex;
+  gap: 2px;
+}
+
+/* Rounds 1–5: no form yet */
+.team-meta__noform {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.form__chip {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--form-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.form__chip--W { background: var(--form-win); }
+.form__chip--D { background: var(--form-draw); }
+.form__chip--L { background: var(--form-loss); }
+
+/* No result in that round (e.g. postponed): hollow outline, no letter, so it can't be mistaken for a draw */
+.form__chip--empty {
+  background: transparent;
+  border: 1px solid var(--border2);
+}
+
+/* Narrow cards (< 314px inside: small phones, tight grid columns).
+   Normal: crest 24 + gap 10 + pos 24 + gap 6 + 5 boxes 78 = 142, + 8 gap + 164 steppers = 314.
+   Compact: crest 24 + 8 + pos 24 + 4 + 5 boxes 68 = 128, + 4 + 164 = 296 (a 360px phone). */
+@container (max-width: 313px) {
+  .card-row-team { gap: 4px; }
+  .team-label    { gap: 8px; }
+  .team-meta     { gap: 4px; }
+  .form__chip    { width: 12px; height: 12px; font-size: 8px; border-radius: 3px; }
+}
+
+/* Read by screen readers, invisible on screen */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Show only on mobile / only on desktop (single 640px breakpoint) */
+@media (min-width: 640px)  { .only-mobile  { display: none; } }
+@media (max-width: 639.98px) { .only-desktop { display: none; } }
 
 /* 24×24 crest placeholder chip */
 .chip {

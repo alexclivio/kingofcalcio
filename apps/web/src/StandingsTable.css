@@ -1,0 +1,133 @@
+/* Serie A table (FixturesFull mockups). Tokens come from App.css. */
+
+.standings {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.standings__head {
+  padding: 14px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-bottom: 1px solid var(--border);
+}
+
+.standings__title  { font-size: 16px; font-weight: 700; }
+.standings__season { font-size: 12px; color: var(--muted); }
+
+.standings__empty {
+  padding: 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Fixed layout: column widths come from <colgroup>, so long names truncate
+   instead of pushing the numbers around. Widths include cell padding. */
+.standings__table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.standings__col-pos { width: 41px; }   /* 16 edge + 22 + 3 */
+.standings__col-num { width: 32px; }
+.standings__col-gd  { width: 38px; }
+.standings__col-pts { width: 46px; }   /* 27 + 3 + 16 edge */
+
+.standings__table th,
+.standings__table td {
+  padding: 0 3px;
+  text-align: center;
+  color: var(--text2);
+  white-space: nowrap;
+}
+
+.standings__table tr > :first-child { padding-left: 16px; }
+.standings__table tr > :last-child  { padding-right: 16px; }
+
+.standings__table thead th {
+  height: 32px;
+  background: var(--thead);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.standings__table abbr { text-decoration: none; }
+.standings__table thead abbr { cursor: help; }
+
+.standings__table .standings__th--left  { text-align: left; }
+.standings__table .standings__th--right { text-align: right; }
+
+.standings__table tbody tr { height: 36px; border-top: 1px solid var(--divider); }
+
+.standings__table .standings__pos {
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.standings__table .standings__team {
+  text-align: left;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.standings__team-inner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.standings__crest {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--chip);
+  overflow: hidden;
+  display: flex;
+}
+
+.standings__crest img { width: 100%; height: 100%; object-fit: contain; }
+
+.standings__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.standings__table .standings__pts {
+  text-align: right;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.standings__toggle {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-top: 1px solid var(--divider);
+  background: var(--surface);
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ── Compact (mobile) ── */
+.standings--compact .standings__table { font-size: 12px; }
+.standings--compact .standings__col-pos { width: 38px; }  /* 16 edge + 20 + 2 */
+.standings--compact .standings__col-num { width: 22px; }
+.standings--compact .standings__col-gd  { width: 28px; }
+.standings--compact .standings__col-pts { width: 44px; }  /* 26 + 2 + 16 edge */
+.standings--compact .standings__table th,
+.standings--compact .standings__table td { padding: 0 2px; }
+.standings--compact .standings__table tr > :first-child { padding-left: 16px; }
+.standings--compact .standings__table tr > :last-child  { padding-right: 16px; }

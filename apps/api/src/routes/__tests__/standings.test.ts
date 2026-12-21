@@ -33,7 +33,7 @@ describe('GET /api/standings', () => {
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
   });
 
-  it('each row has the full shape, consistent numbers and at most 5 form results', async () => {
+  it('each row has the full shape and consistent numbers', async () => {
     const res = await request(app).get('/api/standings');
     const rows = (res.body as StandingsResponse).rows as StandingRow[];
     for (const r of rows) {
@@ -44,8 +44,7 @@ describe('GET /api/standings', () => {
       expect('crestUrl' in r.team).toBe(true);
       expect(r.won + r.drawn + r.lost).toBe(r.played);
       expect(r.goalsFor - r.goalsAgainst).toBe(r.goalDifference);
-      expect(r.form.length).toBeLessThanOrEqual(5);
-      for (const f of r.form) expect(['W', 'D', 'L']).toContain(f);
+      expect('form' in r).toBe(false); // form is per round: /rounds/:season/:round/form
     }
   });
 
