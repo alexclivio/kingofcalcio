@@ -36,6 +36,13 @@
       "when": 1796625514458,
       "tag": "0004_add-kit-customization",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797892507807,
+      "tag": "0005_add-standings-and-team-tla",
+      "breakpoints": true
     }
   ]
 }

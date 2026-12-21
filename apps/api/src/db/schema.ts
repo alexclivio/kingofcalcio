@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 export const matchStatus = pgEnum('match_status', [
   'scheduled',
@@ -13,6 +13,7 @@ export const teams = pgTable('teams', {
   externalId: integer('external_id').notNull().unique(),
   name: text('name').notNull(),
   shortName: text('short_name').notNull(),
+  tla: text('tla'), // three-letter code, e.g. "INT"; nullable because the API may omit it
   crestUrl: text('crest_url'),
 });
 
@@ -89,6 +90,27 @@ export const matches = pgTable('matches', {
   scoredAt: timestamp('scored_at', { withTimezone: true }),
 }, (table) => [
   index('matches_season_round_idx').on(table.season, table.round),
+]);
+
+// Official Serie A table, copied from football-data.org's standings endpoint.
+// One row per team per season. The composite primary key (season, team_id) means
+// a re-sync updates the existing row instead of adding a duplicate.
+// Form (last 5 results) is NOT stored: it is computed from `matches` on read.
+export const standings = pgTable('standings', {
+  season: integer('season').notNull(),
+  teamId: integer('team_id').notNull().references(() => teams.id),
+  position: integer('position').notNull(),
+  played: integer('played').notNull(),
+  won: integer('won').notNull(),
+  drawn: integer('drawn').notNull(),
+  lost: integer('lost').notNull(),
+  goalsFor: integer('goals_for').notNull(),
+  goalsAgainst: integer('goals_against').notNull(),
+  goalDifference: integer('goal_difference').notNull(),
+  points: integer('points').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.season, table.teamId] }),
 ]);
 
 // ── Prediction tables ─────────────────────────────────────────────────────────

@@ -117,3 +117,51 @@ a game context. Implemented purely in the query; never stored.
 There is currently one Neon database shared by local development and production. This is acceptable while there are no real users, but it means local dev writes (fixture syncs, test predictions) pollute the live data. Before real users join, the plan is to create a Neon branch (`dev`) from the Neon console and point the local `DATABASE_URL` at it. Neon branches are copy-on-write forks — they start with the current schema and data but diverge independently.
 
 Alternatives considered: a local Postgres container (requires Docker, more setup), a separate Neon project (fine but requires running migrations twice).
+
+---
+
+## Serie A table: store the official standings instead of computing them
+
+The fixtures page shows the league table and each team's position. We copy football-data.org's
+`/competitions/SA/standings` into a `standings` table (one row per team per season, composite
+primary key `(season, team_id)` so a re-sync updates rows instead of duplicating them).
+
+Why: the official table applies Serie A's head-to-head tiebreakers and any points deductions.
+A table computed from our own `matches` would be simpler (no new table, no extra API call) but
+occasionally wrong, and a wrong league table is very visible.
+
+Alternatives considered: computing the table in SQL from `matches` (rejected for the reason above).
+
+---
+
+## Team form is computed from our matches, not taken from the API
+
+Each team's last five results (W/D/L, oldest first so the most recent is on the right) are
+computed on read by a pure `computeForm()` function from our own finished matches. The
+API's `form` field is `null` on the v4 free tier, and computing it means form always agrees
+with the scores shown on the cards. Cancelled/awarded matches don't count (they are void in
+our game). Nothing is stored, so there is nothing to keep in sync.
+
+---
+
+## Separate `GET /api/standings` endpoint
+
+Position and form are served by their own public endpoint rather than added to every match in
+`GET /api/rounds/:season/:round/matches`. One request feeds both the table and all the cards
+(the client looks teams up by id), the matches endpoint and leaderboard stay unchanged, and the
+table can be shown on other pages later. `teams` also gained a nullable `tla` column (e.g.
+"INT") for the compact mobile table.
+
+---
+
+## When the standings refresh
+
+- **Daily fixture sync:** always refreshes the table after upserting teams. A failure fails the
+  job so it shows up in GitHub Actions.
+- **Score-results job (every 15 min):** refreshes only if a match in the latest season was
+  scored after the table was last updated. Comparing timestamps, instead of "did this run score
+  anything?", makes it self-healing: if a refresh fails, the table stays older than the scored
+  match and the next run retries. A refresh failure is reported (`standings: "failed"`) but
+  doesn't fail the job, because the scores are already saved. Usually 0 extra requests, at most
+  1, well within the 10/minute limit.
+- The API response is validated with Zod before anything is written.

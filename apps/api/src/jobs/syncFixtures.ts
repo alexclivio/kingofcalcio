@@ -2,11 +2,13 @@ import { sql } from 'drizzle-orm';
 import type { MatchStatus } from '@footyprophet/shared';
 import { db } from '../db/index';
 import { matches, teams } from '../db/schema';
+import { syncStandings, type SyncStandingsSummary } from './syncStandings';
 
 interface FDTeam {
   id: number;
   name: string;
   shortName: string;
+  tla: string | null;
   crest: string;
 }
 
@@ -41,7 +43,7 @@ function mapStatus(apiStatus: string): MatchStatus {
   }
 }
 
-export interface SyncFixturesSummary {
+export interface SyncFixturesSummary extends SyncStandingsSummary {
   teamsUpserted: number;
   matchesUpserted: number;
   durationMs: number;
@@ -63,7 +65,9 @@ export async function syncFixtures(): Promise<SyncFixturesSummary> {
   // Some API entries lack a matchday (e.g. cup-style rounds); skip them
   const apiMatches = data.matches.filter(m => m.matchday !== null);
 
-  if (apiMatches.length === 0) return { teamsUpserted: 0, matchesUpserted: 0, durationMs: Date.now() - start };
+  if (apiMatches.length === 0) {
+    return { teamsUpserted: 0, matchesUpserted: 0, standingsUpserted: 0, standingsSkippedTeams: 0, durationMs: Date.now() - start };
+  }
 
   const season = parseInt(apiMatches[0].season.startDate.slice(0, 4), 10);
 
@@ -76,6 +80,7 @@ export async function syncFixtures(): Promise<SyncFixturesSummary> {
           externalId: team.id,
           name: team.name,
           shortName: team.shortName ?? team.name,
+          tla: team.tla ?? null,
           crestUrl: team.crest ?? null,
         });
       }
@@ -90,6 +95,7 @@ export async function syncFixtures(): Promise<SyncFixturesSummary> {
       set: {
         name: sql`excluded.name`,
         shortName: sql`excluded.short_name`,
+        tla: sql`excluded.tla`,
         crestUrl: sql`excluded.crest_url`,
       },
     });
@@ -131,9 +137,14 @@ export async function syncFixtures(): Promise<SyncFixturesSummary> {
       },
     });
 
+  // Refresh the league table after teams exist (standings rows reference teams).
+  // A failure here fails the whole daily job on purpose, so it shows up in GitHub Actions.
+  const standingsSummary = await syncStandings();
+
   const summary: SyncFixturesSummary = {
     teamsUpserted: teamMap.size,
     matchesUpserted: matchRows.length,
+    ...standingsSummary,
     durationMs: Date.now() - start,
   };
   console.log('[sync-fixtures]', summary);

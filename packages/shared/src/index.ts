@@ -26,6 +26,8 @@ export interface TeamDto {
   id: number;
   name: string;
   shortName: string;
+  /** Three-letter code from football-data.org, e.g. "INT". Null until the next fixture sync. */
+  tla: string | null;
   crestUrl: string | null;
 }
 
@@ -51,6 +53,32 @@ export interface MatchDto {
 }
 
 export type RoundMatchesResponse = MatchDto[];
+
+// ── Serie A table ─────────────────────────────────────────────────────────────
+
+export type FormResult = 'W' | 'D' | 'L';
+
+export interface StandingRow {
+  position: number;
+  team: TeamDto;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDifference: number;
+  points: number;
+  /** Up to the last 5 finished league matches, oldest first (most recent on the right). */
+  form: FormResult[];
+}
+
+export interface StandingsResponse {
+  season: number;
+  /** When the table was last refreshed from football-data.org (null if never). */
+  updatedAt: string | null;
+  rows: StandingRow[]; // sorted by position; empty before the first sync
+}
 
 export interface MeResponse {
   id: string;

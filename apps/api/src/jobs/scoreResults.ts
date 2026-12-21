@@ -1,7 +1,8 @@
 import { and, eq, inArray, isNotNull, lte, sql } from 'drizzle-orm';
 import { db } from '../db/index';
-import { matches, predictions } from '../db/schema';
+import { matches, predictions, standings } from '../db/schema';
 import { scorePrediction } from '../lib/scoreMatch';
+import { syncStandings } from './syncStandings';
 
 interface FDScore {
   fullTime: { home: number | null; away: number | null };
@@ -32,7 +33,44 @@ export interface ScoreResultsSummary {
   matchesChecked: number;
   matchesUpdated: number;
   predictionsScored: number;
+  /** skipped = table already newer than every scored match; failed = will retry next run */
+  standings: 'skipped' | 'ok' | 'failed';
   durationMs: number;
+}
+
+/**
+ * Refresh the league table if any match was scored after the table was last updated.
+ * Comparing timestamps (instead of "did this run score anything?") makes it self-healing:
+ * if a refresh fails, the table stays older than the scored match, so the next run retries.
+ * A failure is logged and reported but does not fail the job: the scores are already saved.
+ */
+async function refreshStandingsIfStale(): Promise<ScoreResultsSummary['standings']> {
+  // Only the latest season: last season's table is never refreshed again, so
+  // including it would make the table look stale forever.
+  const [{ season }] = await db
+    .select({ season: sql<number | null>`max(${matches.season})` })
+    .from(matches);
+  if (season === null) return 'skipped';
+
+  const [{ lastScoredAt }] = await db
+    .select({ lastScoredAt: sql<Date | null>`max(${matches.scoredAt})` })
+    .from(matches)
+    .where(eq(matches.season, season));
+  const [{ tableUpdatedAt }] = await db
+    .select({ tableUpdatedAt: sql<Date | null>`min(${standings.updatedAt})` })
+    .from(standings)
+    .where(eq(standings.season, season));
+
+  if (lastScoredAt === null) return 'skipped';
+  if (tableUpdatedAt !== null && new Date(tableUpdatedAt) >= new Date(lastScoredAt)) return 'skipped';
+
+  try {
+    await syncStandings();
+    return 'ok';
+  } catch (err) {
+    console.error('[score-results] standings refresh failed', err);
+    return 'failed';
+  }
 }
 
 export async function scoreResults(): Promise<ScoreResultsSummary> {
@@ -140,10 +178,13 @@ export async function scoreResults(): Promise<ScoreResultsSummary> {
     console.log(`[score-results] scored match id=${match.id} ${newHomeScore}-${newAwayScore}: ${matchPredictions.length} predictions`);
   }
 
+  const standingsStatus = await refreshStandingsIfStale();
+
   const summary: ScoreResultsSummary = {
     matchesChecked: candidateMatches.length,
     matchesUpdated,
     predictionsScored,
+    standings: standingsStatus,
     durationMs: Date.now() - start,
   };
   console.log('[score-results]', summary);

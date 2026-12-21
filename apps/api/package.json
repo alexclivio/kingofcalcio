@@ -10,6 +10,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "sync:fixtures": "tsx src/scripts/syncFixtures.ts",
+    "sync:standings": "tsx src/scripts/syncStandings.ts",
     "score:results": "tsx src/scripts/scoreResults.ts",
     "seed": "tsx src/scripts/seed.ts",
     "seed:clean": "tsx src/scripts/seedClean.ts",
