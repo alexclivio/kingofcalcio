@@ -469,7 +469,7 @@ body {
 
   /* Header */
   .hp-header__inner {
-    max-width: 1120px;
+    max-width: var(--page-max-width);
     margin: 0 auto;
     height: auto;
     padding: 12px 32px;
@@ -492,7 +492,7 @@ body {
   }
 
   .hp-hero__inner {
-    max-width: 1120px;
+    max-width: var(--page-max-width);
     margin: 0 auto;
     padding: 64px 32px;
     flex-direction: row;
@@ -605,7 +605,7 @@ body {
 
   /* How it works */
   .hp-how {
-    max-width: 1120px;
+    max-width: var(--page-max-width);
     width: 100%;
     box-sizing: border-box;
     margin: 0 auto;
@@ -645,7 +645,7 @@ body {
 
   /* Footer */
   .hp-footer__inner {
-    max-width: 1120px;
+    max-width: var(--page-max-width);
     margin: 0 auto;
     padding: 16px 32px;
     font-size: 13px;

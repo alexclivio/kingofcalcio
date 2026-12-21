@@ -69,7 +69,8 @@ earn points when results come in, and compete on leaderboards. The product name 
   - `npm run lint -w apps/web` / `npm run build -w apps/web` (the build also typechecks)
   - `npm run preview -w apps/web`
   - `npm run db:generate -w apps/api -- --name <description>` / `npm run db:migrate -w apps/api`
-  - `npm run sync:fixtures -w apps/api`
+  - `npm run sync:fixtures -w apps/api` (also refreshes the Serie A table)
+  - `npm run sync:standings -w apps/api` (Serie A table only)
   - `npm run score:results -w apps/api`
   - `npm run seed -w apps/api` / `npm run seed:clean -w apps/api` (dev only; needs `SEED_ALLOWED=true`)
   - `npm run test -w apps/api`
@@ -142,12 +143,18 @@ earn points when results come in, and compete on leaderboards. The product name 
 Already written in `apps/api/src/db/schema.ts` (check whether it has been migrated yet):
 
 - `teams`: `id` (identity PK), `external_id` (unique, the API's team id), `name`, `short_name`,
+  `tla` (nullable 3-letter code, e.g. "INT"; UI falls back to the first 3 letters of `short_name`),
   `crest_url` (nullable). Teams are never deleted; promoted teams are added as new rows.
 - `matches`: `id`, `external_id` (unique), `season` (int, start year e.g. 2026), `round` (int),
   `home_team_id` / `away_team_id` (FK → teams), `kickoff_at` (timestamptz),
   `status` enum `match_status` (`scheduled | postponed | finished | cancelled`, default `scheduled`),
   `home_score` / `away_score` (nullable), `scored_at` (nullable; set when points are calculated).
   Index on `(season, round)`.
+
+- `standings` (migration `0005`): the official Serie A table copied from football-data.org.
+  `season`, `team_id` (FK → teams), `position`, `played`, `won`, `drawn`, `lost`, `goals_for`,
+  `goals_against`, `goal_difference`, `points`, `updated_at`. Primary key `(season, team_id)`.
+  Team form is **not** stored: it's computed per round from `matches` on read.
 
 Already built (migration `0001_add-auth-tables` applied):
 
@@ -175,6 +182,11 @@ Public:
   is signed in, also include the user's prediction per match and the lock state.
 - `GET /api/leaderboard/season?season=` and `GET /api/leaderboard/round?season=&round=`:
   include the signed-in user's own row when signed in.
+- `GET /api/standings?season=` (season optional, defaults to latest): today's Serie A table,
+  sorted by position. `rows` is empty before the first sync.
+- `GET /api/rounds/:season/:round/form`: every team's form going into round N: 5 slots for
+  rounds N-5 … N-1 by the round a match belongs to, finished matches only, oldest first;
+  a `null` slot = no result in that round (e.g. postponed). `teams` is `null` for rounds 1–5.
 
 Signed in:
 - `/api/auth/*`: handled by Better Auth
@@ -188,11 +200,14 @@ Jobs (protected by a secret header; triggered on a schedule by GitHub Actions; m
 - `POST /api/jobs/sync-fixtures`: about daily. Upsert Serie A teams and matches by `external_id`.
   Catches postponements and kickoff changes. Also saves `home_score`/`away_score` for FINISHED
   matches so the fixtures page can show results immediately. `scored_at` and points are owned
-  by the score-results job (step 8), not sync.
+  by the score-results job (step 8), not sync. Then refreshes the Serie A table (a failure
+  fails the job).
 - `POST /api/jobs/score-results`: every ~15 min. For matches past kickoff + ~2h and not yet
   scored, fetch the final score. If finished, store the score, compute every prediction's
   `points` and `result` (banker doubles), and set `scored_at`. Recalculating a match must also
-  work (corrected results).
+  work (corrected results). Refreshes the Serie A table only if a match in the latest season
+  was scored after the table's last update (self-healing; a refresh failure is reported as
+  `standings: "failed"` but doesn't fail the job).
 
 ## Web app
 
@@ -206,12 +221,13 @@ Jobs (protected by a secret header; triggered on a schedule by GitHub Actions; m
 
 ## UI design reference
 
-Mockups live in `docs/design/`. Read them before building any UI step.
+Mockups live in `docs/design/` (PNG exports) and `docs/design/source/` (editable `.dc.html`
+sources). Read them before building any UI step.
 
 | Screen | Mobile | Desktop |
 |---|---|---|
 | Home / auth | `docs/design/home-mobile.png` | `docs/design/home-desktop.png` |
-| Fixtures / predictions | `docs/design/fixtures-mobile.png` | `docs/design/fixtures-desktop.png` |
+| Fixtures / predictions | `docs/design/source/FixturesFull-mobile.dc.html` | `docs/design/source/FixturesFull-desktop.dc.html` |
 | Round leaderboard | `docs/design/round-leaderboard-mobile.png` | `docs/design/round-leaderboard-desktop.png` |
 | Season leaderboard | `docs/design/season-leaderboard-mobile.png` | `docs/design/season-leaderboard-desktop.png` |
 
@@ -251,16 +267,44 @@ in component styles.
 }
 ```
 
+Added with the fixtures redesign (in `App.css` / `Layout.css`):
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--form-win` | `#15803D` | `#15803D` | W form box |
+| `--form-draw` | `#6B7280` | `#4B5563` | D form box |
+| `--form-loss` | `#DC2626` | `#B91C1C` | L form box |
+| `--form-text` | `#FFFFFF` | `#FFFFFF` | letter on a form box |
+| `--thead` | `#FAFBFC` | `#0F1623` | table header row |
+| `--page-max-width` | `1280px` | | header, main and footer width on every page |
+
+Form colours are darker than the mockup's so the white letter stays readable. A round with no
+result is a hollow `--border2` outline with no letter, so it can't be mistaken for a draw.
+
 Font: **Inter** (system fallback: `ui-sans-serif, system-ui, sans-serif`).
 Minimum tap target: **44 × 44 px** on every interactive element.
 
 ### Responsive layout
 
-One breakpoint: **640 px**.
+One device breakpoint: **640 px**. Desktop content is at most **1280 px** wide on every page
+(`--page-max-width`); Account and Privacy keep their narrow reading column inside it.
 
 - **< 640 px (mobile):** single-column match list, bottom navigation bar.
 - **≥ 640 px (desktop):** side panels, wider layout. Reflow for tablets:
   ~2 match columns at 768 px, side panels wrap below the main content.
+
+Fixtures page specifically:
+
+| Width | Layout |
+|---|---|
+| < 640 px | stats card → compact Serie A table (top 5 + toggle, team codes) → 2× hint → cards |
+| 640–1239 px | cards in columns of ≥ 330 px (1 at 640, 2 at 768, 3 from ~1100), full table below |
+| ≥ 1240 px | 2 card columns + 460 px Serie A table side panel |
+
+1240 px is a layout breakpoint, not a device one: below it, the card column would be narrower
+than two 330 px cards. 330 px is the narrowest card whose team row fits; cards also use a
+container query (`@container`, card < 314 px inside) to shrink the form boxes so they never
+overlap the steppers (fits a 360 px phone).
 
 Test at **390, 768, 1024, and 1280 px** widths before marking any UI step done.
 
@@ -281,14 +325,20 @@ layout space for invisible elements.
 ```
 Row 1: header  (min-height 36px) — kickoff / status text  |  badge or 2× button
 Row 2: labels  (height 16px)     — "YOU" and "FT" column headers (hidden unless finished)
-Row 3: home    (min-height 44px) — team  |  [−] pick [+] ft-score
-Row 4: away    (min-height 44px) — team  |  [−] pick [+] ft-score
+Row 3: home    (min-height 44px) — team label  |  [−] pick [+] ft-score
+Row 4: away    (min-height 44px) — team label  |  [−] pick [+] ft-score
 Row 5: footer  (min-height 44px) — status text  |  Done/Edit button (open only)
 ```
 
 - **Header date** (`.card-when`): full date + status, 14 px, font-weight 600, `var(--muted)`.
   Format: `"Sat, Dec 6 · 11:45 AM"` (open), `"Sat, Dec 6 · Locked"`, `"Sat, Dec 6 · Full time"`,
   etc. No "· Saved" appended to the header.
+
+- **Team label** (`TeamLabel.tsx`, shared by both card types): crest, short name, and under it
+  - league position (`13th`): **current and open rounds only** (it's today's table);
+  - form going into the viewed round: 5 boxes for rounds N-5 … N-1, oldest left, W/D/L
+    letter on `--form-*`, hollow box for a round with no result; a single `–` for rounds 1–5.
+  Hidden while loading or if the request fails; the page still works without it.
 
 - **Score column:** `[−][PICK][+][FT]` — all four elements always rendered.
   `−` and `+` steppers are `visibility:hidden` when not editing.
@@ -363,6 +413,9 @@ visible list when outside the top N, with their actual rank shown.
      dropdown, desktop aside card, mobile pinned "You" row, 60s polling while round in progress
    - Fixture cards show `+N pts` badge (green/amber/muted) and footer status (`Exact score` / `Correct result` / `Wrong result`) once scored
    - `npm run score:results -w apps/api` for manual runs
+   - Fixtures redesign (FixturesFull mockups) ✅: official Serie A table (`standings`, synced by
+     both jobs), per-round team form, league position, table side panel ≥ 1240 px / compact
+     table on mobile, 1280 px page width on all pages
 9. Polish: UI design pass, signed-out home page ✅, tests for the scoring/locking logic, README (from `docs/decisions.md`),
    demo video.
 

@@ -184,3 +184,23 @@ falls back to the first three letters of the short name when it's missing.
   doesn't fail the job, because the scores are already saved. Usually 0 extra requests, at most
   1, well within the 10/minute limit.
 - The API response is validated with Zod before anything is written.
+
+---
+
+## Fixtures layout: 1280 px pages, Serie A table side panel from 1240 px
+
+- **1280 px max width on every page** (header, main, footer), set once as `--page-max-width`
+  so pages can't drift apart. Account and Privacy keep their narrow reading column inside it.
+- **Cards use `repeat(auto-fill, minmax(330px, 1fr))`**: as many columns as fit, never
+  narrower than 330 px, the narrowest card whose team row (name, position, 5 form boxes) still
+  fits next to the score steppers. Result: 1 column at 640 px, 2 at 768 px, 3 from ~1100 px.
+- **Side panel from 1240 px.** The 460 px table panel plus two 330 px card columns needs about
+  1240 px. Below that the table wraps under the cards (the "side panels wrap below" rule);
+  under 640 px a compact top-5 table sits above the cards instead. 1240 is a layout breakpoint
+  derived from content sizes, not a new device breakpoint.
+- **Container query on each card** shrinks the form boxes when the card itself is narrow
+  (under 314 px inside), so a 360 px phone still fits. A container query was chosen over a
+  media query because the card's width depends on the grid, not just the viewport.
+
+Alternatives considered: a fixed 2-column card grid (overflows at 640–720 px); a media-query
+breakpoint at 1024 px for the panel (cards too narrow beside it at 1024).

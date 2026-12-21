@@ -11,6 +11,9 @@
   --chip:         #E8EBEF;
   --accent-text:  #15803D;
   --kit-outline:  rgba(15, 23, 42, 0.45);
+  /* Max content width for header, main and footer on every page (desktop).
+     Defined once here; all page CSS is loaded at startup (main.tsx imports every page). */
+  --page-max-width: 1280px;
 }
 
 html[data-theme="dark"] {
@@ -71,7 +74,7 @@ html[data-theme="dark"] {
   }
 
   .fp-footer__inner {
-    max-width: 1120px;
+    max-width: var(--page-max-width);
     margin: 0 auto;
     padding: 16px 32px 0;
     font-size: 13px;
@@ -230,7 +233,7 @@ html[data-theme="dark"] {
   .header-nav { display: flex; gap: 4px; }
 
   .fp-header__inner {
-    max-width: 1120px;
+    max-width: var(--page-max-width);
     margin: 0 auto;
     height: auto;
     padding: 12px 32px;

@@ -801,31 +801,38 @@ export default function App() {
               : null
         )}
 
-        {loading && <p className="status-msg">Loading…</p>}
-        {error && <p className="status-msg">{error}</p>}
+        {/* Cards + Serie A table. ≥ 1240px: table in a side panel to the right;
+            640–1239px: table below the cards; < 640px: the compact table above is used instead. */}
+        <div className="fixtures-grid">
+          <div className="fixtures-grid__main">
+            {loading && <p className="status-msg">Loading…</p>}
+            {error && <p className="status-msg">{error}</p>}
 
-        {!loading && !error && (
-          <>
-            <div className="cards-area">
-              {roundMatches.map(m => (
-                <MatchCard
-                  key={m.id}
-                  match={m}
-                  teamMeta={teamMeta}
-                  season={season}
-                  roundState={roundState}
-                  currentUser={currentUser}
-                  bankerIsLocked={bankerIsLocked}
-                  onPredictionSaved={handlePredictionSaved}
-                  onBankerChange={handleBankerChange}
-                />
-              ))}
+            {!loading && !error && (
+              <div className="cards-area">
+                {roundMatches.map(m => (
+                  <MatchCard
+                    key={m.id}
+                    match={m}
+                    teamMeta={teamMeta}
+                    season={season}
+                    roundState={roundState}
+                    currentUser={currentUser}
+                    bankerIsLocked={bankerIsLocked}
+                    onPredictionSaved={handlePredictionSaved}
+                    onBankerChange={handleBankerChange}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {standings && (
+            <div className="fixtures-grid__aside only-desktop">
+              <StandingsTable data={standings} />
             </div>
-          </>
-        )}
-
-        {/* Serie A table, desktop. Interim placement below the cards; step 6 moves it into a side panel. */}
-        {standings && <StandingsTable data={standings} className="only-desktop" />}
+          )}
+        </div>
       </main>
     </Layout>
   );

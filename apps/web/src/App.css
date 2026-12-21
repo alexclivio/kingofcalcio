@@ -197,7 +197,7 @@ body {
 
 @media (min-width: 640px) {
   .fp-main {
-    max-width: 1120px;
+    max-width: var(--page-max-width);
     width: 100%;
     box-sizing: border-box;
     margin: 0 auto;
@@ -290,10 +290,37 @@ body {
   gap: 12px;
 }
 
+/* Cards: as many columns as fit at ≥ 330px each. 330px is the narrowest card whose
+   team row still fits (296px inside, see the @container rule), so cards never get
+   too narrow: 1 column at 640px, 2 at 768px and in the side-panel layout, 3 at ~1100px. */
 @media (min-width: 640px) {
   .cards-area {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+}
+
+/* ════════════════════════════════════════
+   FIXTURES GRID: cards + Serie A table
+   < 640px  : compact table sits above the cards (the desktop table is hidden)
+   640–1239 : full table wraps below the cards
+   ≥ 1240px : table in a 460px side panel. Below 1240px the card column would be
+              narrower than two 330px cards, so the panel wraps instead.
+   ════════════════════════════════════════ */
+.fixtures-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.fixtures-grid__main { min-width: 0; }
+
+@media (min-width: 1240px) {
+  .fixtures-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 460px;
     gap: 16px;
     align-items: start;
   }
