@@ -294,7 +294,6 @@ body {
 
 .lb-table__row--own {
   background: var(--me-row-bg);
-  border-left: 3px solid var(--accent-text);
   border-top: 1px solid var(--good-border);
   border-bottom: none;
 }
@@ -371,7 +370,6 @@ body {
   padding: 0 16px;
   height: 56px;
   background: var(--me-row-bg);
-  border-left: 3px solid var(--accent-text);
   border-top: 1px solid var(--good-border);
 }
 
