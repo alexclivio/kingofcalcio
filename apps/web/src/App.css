@@ -114,8 +114,18 @@ body {
 .round-bar__btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .round-bar__title { font-size: 17px; font-weight: 700; }
-/* Left edge lines up with the left chevron icon (20px icon centred in a 44px button) */
-.round-bar__sub   { font-size: 12px; font-weight: 600; padding: 0 12px; }
+/* Mobile status: always two lines (status word, then detail), each one line tall even when
+   empty, so the bar never changes height. Left edge lines up with the left chevron icon
+   (20px icon centred in a 44px button). */
+.round-bar__sub   { font-size: 12px; font-weight: 600; padding: 0 12px; display: flex; flex-direction: column; }
+.round-bar__sub .round-status__sep { display: none; }
+.round-bar__sub .round-status__word,
+.round-bar__sub .round-status__detail {
+  min-height: 1.4em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* ── Round title + status line (shared by the mobile bar and the desktop row) ── */
 /* The invisible "Round 38" and the real title share one grid cell, so the box is always
@@ -130,8 +140,11 @@ body {
 .round-title__text { grid-area: 1 / 1; }
 .round-title__sizer { visibility: hidden; }
 
-/* One line tall even when empty (while loading), so nothing below it shifts either */
+/* At least one line tall even when empty (while loading), so nothing below it shifts */
 .round-status { margin: 0; min-height: 1.4em; line-height: 1.4; }
+.round-status__detail { color: var(--muted); }
+.round-status__banker { color: var(--banker); font-weight: 600; }
+.round-status__open   { color: var(--accent-text); }
 
 /* ── "Jump to Round N →" inline link in the status line ── */
 .round-sub__jump {
@@ -235,7 +248,7 @@ body {
 .round-row__nav     { display: flex; flex-direction: column; gap: 6px; }
 .round-row__left    { display: flex; align-items: center; gap: 8px; }
 .round-row__title   { font-size: 26px; font-weight: 700; letter-spacing: -0.4px; padding: 0 8px; }
-.round-row__sub     { font-size: 13px; font-weight: 600; color: var(--good); }
+.round-row__sub     { font-size: 13px; font-weight: 600; }
 
 .round-row__btn {
   width: 44px;
@@ -284,15 +297,6 @@ body {
 .stats-card__label         { font-size: 13px; color: var(--muted); }
 .stats-card__value         { font-size: 20px; font-weight: 700; }
 .stats-card__of            { font-size: 14px; font-weight: 500; color: var(--muted); }
-
-/* ── 2× hint text ── */
-.hint-text {
-  font-size: 13px;
-  color: var(--muted);
-  padding: 0 4px;
-}
-
-.hint-text__banker { color: var(--banker); font-weight: 600; }
 
 /* ════════════════════════════════════════
    CARDS AREA

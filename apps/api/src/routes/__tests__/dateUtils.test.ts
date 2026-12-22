@@ -194,71 +194,45 @@ describe('computeDisplayRound — TZ=America/Los_Angeles', () => {
 const FINISHED = { status: 'finished', isLocked: true };
 const SCHEDULED_LOCKED = { status: 'scheduled', isLocked: true };
 const SCHEDULED_OPEN = { status: 'scheduled', isLocked: false };
+const POSTPONED = { status: 'postponed', isLocked: true };
 
-describe('computeRoundStatusLine — open round', () => {
-  it('returns "Open · each match locks at kickoff" in green', () => {
-    const r = computeRoundStatusLine(15, 15, [SCHEDULED_OPEN]);
-    expect(r.text).toBe('Open · each match locks at kickoff');
-    expect(r.color).toBe('good');
-    expect(r.openRoundSuffix).toBeNull();
-    expect(r.jumpToRound).toBeNull();
-  });
-});
-
-describe('computeRoundStatusLine — future round', () => {
-  it('returns "Upcoming" in muted, no hints', () => {
-    const r = computeRoundStatusLine(16, 15, [SCHEDULED_OPEN]);
-    expect(r.text).toBe('Upcoming');
-    expect(r.color).toBe('muted');
-    expect(r.openRoundSuffix).toBeNull();
-    expect(r.jumpToRound).toBeNull();
-  });
-});
-
-describe('computeRoundStatusLine — 1 round before open', () => {
-  it('appends "Round N is open" suffix when all finished', () => {
-    const r = computeRoundStatusLine(14, 15, [FINISHED, FINISHED]);
-    expect(r.text).toBe('Finished');
-    expect(r.color).toBe('muted');
-    expect(r.openRoundSuffix).toBe('Round 15 is open');
-    expect(r.jumpToRound).toBeNull();
+describe('computeRoundStatusLine', () => {
+  it('open round: "Open" in green + the 2× points detail', () => {
+    expect(computeRoundStatusLine(15, 15, [SCHEDULED_OPEN])).toEqual({
+      status: 'Open', color: 'good', detail: { kind: 'banker' },
+    });
   });
 
-  it('appends "Round N is open" suffix when in progress', () => {
-    const r = computeRoundStatusLine(14, 15, [FINISHED, SCHEDULED_LOCKED]);
-    expect(r.text).toBe('In progress');
-    expect(r.openRoundSuffix).toBe('Round 15 is open');
-    expect(r.jumpToRound).toBeNull();
-  });
-});
-
-describe('computeRoundStatusLine — past round, all finished (no suffix context)', () => {
-  it('returns "Finished" with no suffix when 2+ rounds before open', () => {
-    const r = computeRoundStatusLine(13, 15, [FINISHED, FINISHED]);
-    expect(r.text).toBe('Finished');
-    expect(r.openRoundSuffix).toBeNull();
-    expect(r.jumpToRound).toBe(15);
-  });
-});
-
-describe('computeRoundStatusLine — past round, in progress', () => {
-  it('returns "In progress" when some locked but not all finished', () => {
-    const r = computeRoundStatusLine(14, 15, [FINISHED, SCHEDULED_LOCKED]);
-    expect(r.text).toBe('In progress');
-    expect(r.color).toBe('muted');
-  });
-});
-
-describe('computeRoundStatusLine — 2+ rounds before open', () => {
-  it('provides jumpToRound (not openRoundSuffix) when 2 rounds before', () => {
-    const r = computeRoundStatusLine(13, 15, [FINISHED]);
-    expect(r.openRoundSuffix).toBeNull();
-    expect(r.jumpToRound).toBe(15);
+  it('upcoming round: "Upcoming" + predictions open after the previous round', () => {
+    expect(computeRoundStatusLine(18, 15, [SCHEDULED_OPEN])).toEqual({
+      status: 'Upcoming', color: 'muted', detail: { kind: 'opensAfter', round: 17 },
+    });
   });
 
-  it('provides jumpToRound when 5 rounds before open', () => {
-    const r = computeRoundStatusLine(10, 15, [FINISHED]);
-    expect(r.jumpToRound).toBe(15);
-    expect(r.openRoundSuffix).toBeNull();
+  it('round in progress: "In progress" + X of Y matches played, even right before the open round', () => {
+    expect(computeRoundStatusLine(14, 15, [FINISHED, FINISHED, SCHEDULED_LOCKED])).toEqual({
+      status: 'In progress', color: 'muted', detail: { kind: 'played', played: 2, total: 3 },
+    });
+  });
+
+  it('a postponed match keeps an older round "In progress"', () => {
+    expect(computeRoundStatusLine(10, 15, [FINISHED, POSTPONED])).toEqual({
+      status: 'In progress', color: 'muted', detail: { kind: 'played', played: 1, total: 2 },
+    });
+  });
+
+  it('finished round directly before the open round: "Round N is open"', () => {
+    expect(computeRoundStatusLine(14, 15, [FINISHED, FINISHED])).toEqual({
+      status: 'Finished', color: 'muted', detail: { kind: 'openRound', round: 15 },
+    });
+  });
+
+  it('older finished rounds: jump link to the open round', () => {
+    expect(computeRoundStatusLine(13, 15, [FINISHED]).detail).toEqual({ kind: 'jump', round: 15 });
+    expect(computeRoundStatusLine(10, 15, [FINISHED]).detail).toEqual({ kind: 'jump', round: 15 });
+  });
+
+  it('past round still loading: empty status, no detail', () => {
+    expect(computeRoundStatusLine(10, 15, [])).toEqual({ status: '', color: 'muted', detail: null });
   });
 });

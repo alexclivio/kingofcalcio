@@ -223,60 +223,59 @@ export function validateUsernameFormat(
 
 // ── Round status line ─────────────────────────────────────────────────────────
 
+/** The detail shown after the round status word. The web app turns it into text. */
+export type RoundStatusDetail =
+  /** Open round: "Pick one match for 2× points". */
+  | { kind: 'banker' }
+  /** Upcoming round: "Predictions open after Round N." */
+  | { kind: 'opensAfter'; round: number }
+  /** Round in progress: "X of Y matches played". */
+  | { kind: 'played'; played: number; total: number }
+  /** Finished round directly before the open round: "Round N is open" (accent, plain text). */
+  | { kind: 'openRound'; round: number }
+  /** Older finished round: "Jump to Round N →" link to the open round. */
+  | { kind: 'jump'; round: number };
+
 export interface RoundStatusLine {
-  /** Human-readable status text; empty string when nothing should be shown. */
-  text: string;
-  /** CSS token suffix: 'good' → var(--good), 'muted' → var(--muted). */
+  /** Status word: "Open" | "Upcoming" | "In progress" | "Finished"; empty while loading. */
+  status: string;
+  /** CSS token suffix for the status word: 'good' → var(--good), 'muted' → var(--muted). */
   color: 'good' | 'muted';
-  /** Non-null when viewing 2+ rounds before the open round: show a jump link. */
-  jumpToRound: number | null;
-  /**
-   * Non-null when viewing exactly 1 round before the open round.
-   * Plain text suffix rendered in var(--accent-text): e.g. "Round 15 is open".
-   */
-  openRoundSuffix: string | null;
+  /** null while the round's matches are still loading. */
+  detail: RoundStatusDetail | null;
 }
 
 /**
- * Compute the status line shown under the round title on both mobile and desktop.
- *
- * Navigation hints:
- *  - openRoundSuffix: appended in accent colour when 1 round before open
- *  - jumpToRound: "Jump to Round N →" link when 2+ rounds before open
+ * Status shown under the round navigation on both mobile and desktop: a status word plus a
+ * detail (desktop joins them with " · ", mobile puts them on two lines).
  */
 export function computeRoundStatusLine(
   displayRound: number,
   openRound: number,
   matches: Array<{ status: string; isLocked: boolean }>,
 ): RoundStatusLine {
-  const delta = openRound - displayRound;
-
   if (displayRound === openRound) {
-    return {
-      text: 'Open · each match locks at kickoff',
-      color: 'good',
-      jumpToRound: null,
-      openRoundSuffix: null,
-    };
+    return { status: 'Open', color: 'good', detail: { kind: 'banker' } };
   }
 
   if (displayRound > openRound) {
-    return { text: 'Upcoming', color: 'muted', jumpToRound: null, openRoundSuffix: null };
+    return { status: 'Upcoming', color: 'muted', detail: { kind: 'opensAfter', round: displayRound - 1 } };
   }
 
-  // Past round
-  const jumpToRound    = delta >= 2 ? openRound : null;
-  const openRoundSuffix = delta === 1 ? `Round ${openRound} is open` : null;
-
+  // Past round: needs its matches to tell "In progress" from "Finished"
   if (matches.length === 0) {
-    return { text: '', color: 'muted', jumpToRound, openRoundSuffix };
+    return { status: '', color: 'muted', detail: null };
   }
-  const allFinished = matches.every(m => m.status === 'finished');
+  const played = matches.filter(m => m.status === 'finished').length;
+  if (played < matches.length) {
+    return { status: 'In progress', color: 'muted', detail: { kind: 'played', played, total: matches.length } };
+  }
   return {
-    text: allFinished ? 'Finished' : 'In progress',
+    status: 'Finished',
     color: 'muted',
-    jumpToRound,
-    openRoundSuffix,
+    detail: openRound - displayRound === 1
+      ? { kind: 'openRound', round: openRound }
+      : { kind: 'jump', round: openRound },
   };
 }
 

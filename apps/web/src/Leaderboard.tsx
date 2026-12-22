@@ -503,7 +503,8 @@ export default function Leaderboard() {
                 <p className="lb-scoring-text">
                   Correct result: 1 pt<br />
                   Exact score: 3 pts<br />
-                  2× points match: doubled
+                  2× points match: doubled<br />
+                  Each match locks at kickoff.
                 </p>
               </div>
             </aside>

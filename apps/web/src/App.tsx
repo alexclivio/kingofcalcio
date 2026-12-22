@@ -673,28 +673,44 @@ export default function App() {
     </h1>
   );
 
-  // Status line on its own line under the arrow row. Always rendered (empty while loading)
-  // so the space it takes never changes the row above it.
+  // Detail after the status word: plain text, or a coloured / linked part.
+  const statusDetail = (() => {
+    const d = statusLine?.detail;
+    if (!d) return null;
+    switch (d.kind) {
+      case 'banker':
+        return bankerIsLocked
+          ? 'Your 2× points match is locked in'
+          : <>Pick one match for <span className="round-status__banker">2× points</span></>;
+      case 'opensAfter':
+        return `Predictions open after Round ${d.round}.`;
+      case 'played':
+        return `${d.played} of ${d.total} matches played`;
+      case 'openRound':
+        return <span className="round-status__open">Round {d.round} is open</span>;
+      case 'jump':
+        return (
+          <button className="round-sub__jump" onClick={() => navigate(d.round)}>
+            Jump to Round {d.round} →
+          </button>
+        );
+    }
+  })();
+
+  // Status block below the arrow row (so the arrows never move). Desktop: one line,
+  // "Status · detail". Mobile: always two lines (status, then detail), even while loading,
+  // so the bar is the same height for every round.
   const roundStatus = (className: string) => (
-    <p
-      className={`round-status ${className}`}
-      style={statusLine?.text ? { color: `var(--${statusLine.color})` } : undefined}
-    >
-      {statusLine?.text && (
-        <>
-          {statusLine.text}
-          {statusLine.openRoundSuffix && (
-            <> · <span style={{ color: 'var(--accent-text)' }}>{statusLine.openRoundSuffix}</span></>
-          )}
-          {statusLine.jumpToRound !== null && (
-            <> · <button
-              className="round-sub__jump"
-              onClick={() => navigate(statusLine.jumpToRound!)}
-            >Jump to Round {statusLine.jumpToRound} →</button></>
-          )}
-        </>
-      )}
-    </p>
+    <div className={`round-status ${className}`}>
+      <span
+        className="round-status__word"
+        style={statusLine?.status ? { color: `var(--${statusLine.color})` } : undefined}
+      >
+        {statusLine?.status}
+      </span>
+      {statusLine?.status && statusDetail && <span className="round-status__sep" aria-hidden="true"> · </span>}
+      <span className="round-status__detail">{statusDetail}</span>
+    </div>
   );
 
   return (
@@ -784,24 +800,9 @@ export default function App() {
           </div>
         )}
 
-        {/* Serie A table, mobile: compact, between stats and the 2× hint */}
+        {/* Serie A table, mobile: compact, between the stats card and the cards */}
         {standings && <StandingsTable data={standings} compact className="only-mobile" />}
 
-        {/* Hint row — open round (signed-in with username) or future round */}
-        {!loading && (
-          roundState === 'open' && isSignedIn && currentUser.username !== null
-            ? <p className="hint-text">
-                {bankerIsLocked
-                  ? 'Your 2× points match is locked in for this round.'
-                  : <>Pick one match per round for <span className="hint-text__banker">2× points</span>.</>
-                }
-              </p>
-            : roundState === 'future' && displayRound !== null
-              ? <p className="hint-text">
-                  Predictions for this round open after Round {displayRound - 1}.
-                </p>
-              : null
-        )}
 
         {/* Cards + Serie A table. ≥ 1240px: table in a side panel to the right;
             640–1239px: table below the cards; < 640px: the compact table above is used instead. */}

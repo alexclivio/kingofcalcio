@@ -129,8 +129,22 @@ earn points when results come in, and compete on leaderboards. The product name 
   button work correctly.
   The arrows never move when the round changes: the title box is always as wide as
   "Round 38" (tabular-nums plus an invisible "Round 38" in the same grid cell), and the status
-  line (Open / Finished / Upcoming / "Round N is open") sits on its own line below the arrow row,
-  left-aligned with the left arrow and always one line tall, even while loading.
+  block sits below the arrow row, left-aligned with the left arrow.
+- **Round status** (`computeRoundStatusLine()` in shared): a status word plus a detail. It is
+  the only explainer on the fixtures page (no separate hint line).
+
+  | State | Status | Detail |
+  |---|---|---|
+  | Open | Open (`--good`) | "Pick one match for 2× points" ("2× points" in `--banker`); "Your 2× points match is locked in" once it has kicked off |
+  | Upcoming | Upcoming | "Predictions open after Round N." (N = this round − 1) |
+  | In progress (any past round) | In progress | "X of Y matches played" |
+  | Finished, directly before the open round | Finished | "Round N is open" (`--accent-text`, plain text) |
+  | Finished, older | Finished | "Jump to Round N →" (link to the open round) |
+
+  Desktop: one line, "Status · detail". Mobile: always two lines (status, then detail), each
+  one line tall even while loading, so the bar is the same height for every round.
+  "Each match locks at kickoff" lives in the leaderboard's Scoring card and the home page's
+  "How it works", not on the fixtures page.
 - **Server enforcement**: the prediction endpoint (step 7) must reject predictions for any
   round other than the current open round — not just hide the inputs on the client.
 - **Leaderboards:** always computed from `predictions.points`. Never stored as running totals.
@@ -310,7 +324,7 @@ Fixtures page specifically:
 
 | Width | Layout |
 |---|---|
-| < 640 px | stats card → compact Serie A table (top 5 + toggle, team codes) → 2× hint → cards |
+| < 640 px | stats card → compact Serie A table (top 5 + toggle, team codes) → cards |
 | 640–1239 px | cards in columns of ≥ 330 px (1 at 640, 2 at 768, 3 from ~1100), full table below |
 | ≥ 1240 px | 2 card columns + 460 px Serie A table side panel |
 
