@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MatchDto, MeResponse, OpenRoundResponse, PredictionDto, RoundFormResponse, RoundMatchesResponse, StandingsResponse } from '@footyprophet/shared';
-import { RESERVED_USERNAMES, computeDisplayRound, computeRoundStatusLine, parseKickoff, formIsBlank, validateUsernameFormat } from '@footyprophet/shared';
+import { FORM_ROUNDS, RESERVED_USERNAMES, computeDisplayRound, computeRoundStatusLine, parseKickoff, formIsBlank, validateUsernameFormat } from '@footyprophet/shared';
 import { apiFetch } from './api';
 import Layout from './Layout';
 import StandingsTable from './StandingsTable';
 import { TeamLabel } from './TeamLabel';
 import { buildTeamMeta, type TeamMetaLookup } from './teamMeta';
+import { createRequestGuard, matchesForRound, neighbourRounds } from './roundRequests';
 import './App.css';
 
 const MAX_ROUND = 38;
+/** Skeleton cards on first load: a Serie A round has 10 matches. */
+const SKELETON_CARDS = 10;
 
 type RoundState = 'past' | 'open' | 'future';
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'started';
@@ -220,7 +223,7 @@ function PredictionCard({ match, teamMeta, season, bankerIsLocked, onPredictionS
   const btnBorder = isSet ? 'var(--border)'  : (done ? '#15803D'  : 'var(--seg)');
 
   return (
-    <article className={`card${isBanker ? ' card--banker' : ''}`}>
+    <>
       {/* Row 1: kickoff time + 2× button */}
       <div className="card-row-top">
         <span className="card-when">{formatKickoffForCard(match.kickoffAt)}</span>
@@ -283,7 +286,7 @@ function PredictionCard({ match, teamMeta, season, bankerIsLocked, onPredictionS
           {isSet ? 'Edit' : 'Done'}
         </button>
       </div>
-    </article>
+    </>
   );
 }
 
@@ -364,7 +367,7 @@ function FixtureCard({ match, teamMeta, isSignedIn }: { match: MatchDto; teamMet
   const awayPickVal = match.prediction?.awayGoals;
 
   return (
-    <article className={`card${isBanker ? ' card--banker' : ''}`}>
+    <>
       {/* Row 1: kickoff time + pts badge */}
       <div className="card-row-top">
         <span className="card-when">{whenText}</span>
@@ -407,7 +410,58 @@ function FixtureCard({ match, teamMeta, isSignedIn }: { match: MatchDto; teamMet
           {x2Tag && <> · <span className="x2-tag">2× points</span></>}
         </span>
       </div>
-    </article>
+    </>
+  );
+}
+
+// ── Card frame + skeleton ─────────────────────────────────────────────────────
+
+/**
+ * The card's outer box. The page keys frames by position, so the same frames stay mounted
+ * from the first-load skeleton through every round switch; only what's inside changes.
+ */
+function CardFrame({ banker, children }: { banker: boolean; children: React.ReactNode }) {
+  return <article className={`card${banker ? ' card--banker' : ''}`}>{children}</article>;
+}
+
+/** A team row placeholder: same crest, name line and five form boxes as a real team row. */
+function SkeletonTeamRow() {
+  return (
+    <div className="card-row-team">
+      <span className="team-label">
+        <span className="chip" />
+        <span className="team-label__text">
+          <span className="team-name"><span className="skel skel--name" /></span>
+          <span className="team-meta">
+            <span className="form">
+              {Array.from({ length: FORM_ROUNDS }, (_, i) => <span key={i} className="form__chip form__chip--empty skel-chip" />)}
+            </span>
+          </span>
+        </span>
+      </span>
+      <div className="stepper-group">
+        <span className="stepper-btn" style={{ visibility: 'hidden' }} />
+        <span className="stepper-val"><span className="skel skel--num" /></span>
+        <span className="stepper-btn" style={{ visibility: 'hidden' }} />
+        <span className="ft-val"><span className="skel skel--num" /></span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * First-load placeholder with the exact 5-row structure of a real card (same classes, so
+ * the same heights): header, PICK/FT labels, two team rows, footer.
+ */
+function SkeletonCardContent() {
+  return (
+    <>
+      <div className="card-row-top"><span className="skel skel--when" /></div>
+      <CardLabels />
+      <SkeletonTeamRow />
+      <SkeletonTeamRow />
+      <div className="card-row-bottom"><span className="skel skel--status" /></div>
+    </>
   );
 }
 
@@ -474,15 +528,22 @@ export default function App() {
   // Capture the URL round present on mount (before any replaceState calls) so that
   // a stale-while-revalidate second load can still apply the fresh auto-default.
   const urlRoundOnMountRef = useRef(getUrlRound());
-  const [roundMatches, setRoundMatches] = useState<RoundMatchesResponse>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // Matches by round. Every response is stored under the round it belongs to and the page
+  // only shows the selected round's own entry, so a late response for a round you've
+  // clicked past can never appear under another round's title. Neighbouring rounds are
+  // prefetched into the same cache; a cached round is still refetched when you open it.
+  const [matchesByRound, setMatchesByRound] = useState<Record<number, RoundMatchesResponse>>({});
+  const [matchRequests] = useState(createRequestGuard);
+  const [formRequests] = useState(createRequestGuard);
+  // Error for a round, shown only while that round is selected and has nothing to show.
+  const [error, setError] = useState<{ round: number | null; message: string } | null>(null);
 
   // Serie A table: fetched once per season (it's today's table, whatever round is viewed).
   // Form: fetched per viewed round (results from the 5 rounds before it).
   // If either fails the page still works: that part is simply not shown.
   const [standings, setStandings] = useState<StandingsResponse | null>(null);
-  const [roundForm, setRoundForm] = useState<RoundFormResponse | null>(null);
+  // Form responses by round (prefetched for neighbouring rounds like the matches).
+  const [formByRound, setFormByRound] = useState<Record<number, RoundFormResponse>>({});
 
   useEffect(() => {
     apiFetch<MeResponse>('/api/me')
@@ -535,8 +596,7 @@ export default function App() {
         setDisplayRound(round);
       })
       .catch(err => {
-        setError(err instanceof Error ? err.message : 'Something went wrong');
-        setLoading(false);
+        setError({ round: null, message: err instanceof Error ? err.message : 'Something went wrong' });
       });
   }, []);
 
@@ -549,64 +609,112 @@ export default function App() {
     return () => { cancelled = true; };
   }, [season]);
 
-  useEffect(() => {
+  // Load one round's matches into the cache. Only the newest request per round may write.
+  const loadMatches = useCallback((round: number) => {
+    if (season === null) return;
+    const ticket = matchRequests.start(round);
+    apiFetch<RoundMatchesResponse>(`/api/rounds/${season}/${round}/matches`)
+      .then(data => {
+        if (!matchRequests.isLatest(round, ticket)) return;
+        setMatchesByRound(prev => ({ ...prev, [round]: data }));
+        setError(prev => (prev?.round === round ? null : prev));
+      })
+      .catch(err => {
+        if (!matchRequests.isLatest(round, ticket)) return;
+        setError({ round, message: err instanceof Error ? err.message : 'Something went wrong' });
+      })
+      .finally(() => matchRequests.finish(round, ticket));
+  }, [season, matchRequests]);
+
+  // Load one round's form into the cache (once per round; it only changes when results do).
+  const loadForm = useCallback((round: number) => {
+    if (season === null || openRound === null) return;
     // Rounds after the open round show five "–" boxes: no request needed.
-    if (season === null || displayRound === null || openRound === null) return;
-    if (formIsBlank(displayRound, openRound)) return;
-    let cancelled = false;
-    apiFetch<RoundFormResponse>(`/api/rounds/${season}/${displayRound}/form`)
-      .then(data => { if (!cancelled) setRoundForm(data); })
-      .catch(() => { if (!cancelled) setRoundForm(null); });
-    return () => { cancelled = true; };
-  }, [season, displayRound, openRound]);
+    if (formIsBlank(round, openRound) || formByRound[round] || formRequests.isPending(round)) return;
+    const ticket = formRequests.start(round);
+    apiFetch<RoundFormResponse>(`/api/rounds/${season}/${round}/form`)
+      .then(data => {
+        if (formRequests.isLatest(round, ticket)) setFormByRound(prev => ({ ...prev, [round]: data }));
+      })
+      .catch(() => { /* no form for this round: the cards show five empty boxes */ })
+      .finally(() => formRequests.finish(round, ticket));
+  }, [season, openRound, formByRound, formRequests]);
+
+  useEffect(() => {
+    if (displayRound !== null) loadForm(displayRound);
+  }, [displayRound, loadForm]);
 
   useEffect(() => {
     const onPopState = () => {
       const r = getUrlRound();
-      if (r !== null) { setRoundMatches([]); setLoading(true); setDisplayRound(r); }
+      if (r !== null) setDisplayRound(r);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  // The selected round: always (re)fetched, even if cached, so lock state and results are
+  // current. Cached data shows instantly in the meantime.
   useEffect(() => {
-    if (season === null || displayRound === null) return;
-    let cancelled = false;
-    setLoading(true);
-    apiFetch<RoundMatchesResponse>(`/api/rounds/${season}/${displayRound}/matches`)
-      .then(data => { if (!cancelled) { setRoundMatches(data); setLoading(false); } })
-      .catch(err => { if (!cancelled) { setError(err instanceof Error ? err.message : 'Something went wrong'); setLoading(false); } });
-    return () => { cancelled = true; };
-  }, [season, displayRound, currentUser]);
+    if (displayRound !== null) loadMatches(displayRound);
+    // currentUser: refetch once sign-in is known, so the cards carry the user's predictions.
+  }, [displayRound, loadMatches, currentUser]);
+
+  // Once the selected round is on screen, prefetch the rounds either side.
+  const selectedLoaded = displayRound !== null && matchesByRound[displayRound] !== undefined;
+  useEffect(() => {
+    if (!selectedLoaded || displayRound === null) return;
+    for (const r of neighbourRounds(displayRound, MAX_ROUND)) {
+      if (matchesByRound[r] === undefined && !matchRequests.isPending(r)) loadMatches(r);
+      loadForm(r);
+    }
+    // Re-runs when neighbours land in the cache; they're cached by then, so nothing refetches.
+  }, [selectedLoaded, displayRound, matchesByRound, matchRequests, loadMatches, loadForm]);
 
   const navigate = (round: number) => {
     window.history.pushState(null, '', `/round/${round}`);
-    setRoundMatches([]);
-    setLoading(true);
     setDisplayRound(round);
   };
 
+  // Update the selected round's cached matches (the only cards on screen).
+  function updateRound(round: number | null, fn: (ms: RoundMatchesResponse) => RoundMatchesResponse) {
+    if (round === null) return;
+    setMatchesByRound(prev => (prev[round] ? { ...prev, [round]: fn(prev[round]) } : prev));
+  }
+
   function handlePredictionSaved(matchId: number, pred: PredictionDto) {
-    setRoundMatches(prev => prev.map(m => m.id === matchId ? { ...m, prediction: pred } : m));
+    updateRound(displayRound, ms => ms.map(m => m.id === matchId ? { ...m, prediction: pred } : m));
   }
 
   // Optimistic banker update. Returns a rollback function.
   function handleBankerChange(newBankerMatchId: number): () => void {
-    const snapshot = roundMatches;
-    setRoundMatches(prev => prev.map(m => ({
+    const round = displayRound;
+    const snapshot = round !== null ? matchesByRound[round] : undefined;
+    updateRound(round, ms => ms.map(m => ({
       ...m,
       prediction: m.prediction
         ? { ...m.prediction, isBanker: m.id === newBankerMatchId }
         : m.prediction,
     })));
-    return () => setRoundMatches(snapshot);
+    return () => { if (round !== null && snapshot) setMatchesByRound(prev => ({ ...prev, [round]: snapshot })); };
   }
 
-  const roundState: RoundState =
-    openRound === null || displayRound === null ? 'open'
-    : displayRound < openRound  ? 'past'
-    : displayRound === openRound ? 'open'
+  const stateOf = (round: number | null): RoundState =>
+    openRound === null || round === null ? 'open'
+    : round < openRound  ? 'past'
+    : round === openRound ? 'open'
     : 'future';
+
+  // Only the selected round's own matches are ever shown. Until they've loaded, the card
+  // frames stay mounted with skeleton contents (as many frames as last time, 10 at first).
+  const shown = matchesForRound(matchesByRound, displayRound);
+  const roundMatches = shown ?? [];
+  const isLoadingRound = shown === undefined;
+  const shownState = stateOf(displayRound);
+  // Frames while loading: as many as a loaded round had (10 in Serie A), so none appear or vanish.
+  const frameCount = shown?.length ?? Object.values(matchesByRound)[0]?.length ?? SKELETON_CARDS;
+  const shownError = error && (error.round === null || error.round === displayRound) && isLoadingRound
+    ? error.message : null;
 
   const isSignedIn = currentUser !== null && currentUser !== undefined;
 
@@ -619,7 +727,10 @@ export default function App() {
     openRound,
     currentRound,
     positions: positionByTeam,
-    form: roundForm && roundForm.season === season ? roundForm : null,
+    form: (() => {
+      const f = displayRound !== null ? formByRound[displayRound] : undefined;
+      return f && f.season === season ? f : null;
+    })(),
   });
 
   const predictedCount = roundMatches.filter(m => m.prediction !== null).length;
@@ -628,7 +739,7 @@ export default function App() {
 
   // True when the user's 2× match in this round has already kicked off:
   // the banker button on other open cards should be disabled.
-  const bankerIsLocked = roundState === 'open' && roundMatches.some(
+  const bankerIsLocked = shownState === 'open' && roundMatches.some(
     m => m.prediction?.isBanker === true && m.isLocked,
   );
 
@@ -760,18 +871,20 @@ export default function App() {
               </div>
               {roundStatus('round-row__sub')}
             </div>
-            {isSignedIn && !loading && (
+            {isSignedIn && (
               <div className="stats-boxes">
                 <div className="stats-box">
                   <span className="stats-box__label">Predicted</span>
                   <span className="stats-box__value">
-                    {predictedCount}{' '}
-                    <span className="stats-box__of">of {totalMatches}</span>
+                    {isLoadingRound ? <span className="skel skel--stat" /> : <>
+                      {predictedCount}{' '}
+                      <span className="stats-box__of">of {totalMatches}</span>
+                    </>}
                   </span>
                 </div>
                 <div className="stats-box">
                   <span className="stats-box__label">Round points</span>
-                  <span className="stats-box__value">{roundPoints}</span>
+                  <span className="stats-box__value">{isLoadingRound ? <span className="skel skel--stat" /> : roundPoints}</span>
                 </div>
               </div>
             )}
@@ -779,18 +892,20 @@ export default function App() {
         )}
 
         {/* Mobile stats card */}
-        {isSignedIn && !loading && (
+        {isSignedIn && (
           <div className="stats-card">
             <div className="stats-card__group">
               <span className="stats-card__label">Predicted</span>
               <span className="stats-card__value">
-                {predictedCount}{' '}
-                <span className="stats-card__of">of {totalMatches}</span>
+                {isLoadingRound ? <span className="skel skel--stat" /> : <>
+                  {predictedCount}{' '}
+                  <span className="stats-card__of">of {totalMatches}</span>
+                </>}
               </span>
             </div>
             <div className="stats-card__group stats-card__group--right">
               <span className="stats-card__label">Round points</span>
-              <span className="stats-card__value">{roundPoints}</span>
+              <span className="stats-card__value">{isLoadingRound ? <span className="skel skel--stat" /> : roundPoints}</span>
             </div>
           </div>
         )}
@@ -803,24 +918,32 @@ export default function App() {
             640–1239px: table below the cards; < 640px: the compact table above is used instead. */}
         <div className="fixtures-grid">
           <div className="fixtures-grid__main">
-            {loading && <p className="status-msg">Loading…</p>}
-            {error && <p className="status-msg">{error}</p>}
+            {shownError && <p className="status-msg">{shownError}</p>}
 
-            {!loading && !error && (
-              <div className="cards-area">
-                {roundMatches.map(m => (
-                  <MatchCard
-                    key={m.id}
-                    match={m}
-                    teamMeta={teamMeta}
-                    season={season}
-                    roundState={roundState}
-                    currentUser={currentUser}
-                    bankerIsLocked={bankerIsLocked}
-                    onPredictionSaved={handlePredictionSaved}
-                    onBankerChange={handleBankerChange}
-                  />
-                ))}
+            {/* Frames are keyed by position, so they stay mounted from the first-load skeleton
+                through every round switch; each card's contents are keyed by match id, so a new
+                match never inherits the previous one's editing state. */}
+            {!shownError && (
+              <div className="cards-area" aria-busy={isLoadingRound}>
+                {isLoadingRound
+                  ? Array.from({ length: frameCount }, (_, i) => (
+                      <CardFrame key={i} banker={false}><SkeletonCardContent /></CardFrame>
+                    ))
+                  : roundMatches.map((m, i) => (
+                      <CardFrame key={i} banker={m.prediction?.isBanker === true}>
+                        <MatchCard
+                          key={m.id}
+                          match={m}
+                          teamMeta={teamMeta}
+                          season={season}
+                          roundState={shownState}
+                          currentUser={currentUser}
+                          bankerIsLocked={bankerIsLocked}
+                          onPredictionSaved={handlePredictionSaved}
+                          onBankerChange={handleBankerChange}
+                        />
+                      </CardFrame>
+                    ))}
               </div>
             )}
           </div>

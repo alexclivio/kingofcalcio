@@ -276,3 +276,29 @@ the open round on every request).
 
 Supersedes "The form '–' is decided by round numbers" and the "rounds 1–5 show '–'" part of
 "Team form is per round".
+
+---
+
+## Fixtures page: card frames stay mounted, matches cached by round, neighbours prefetched
+
+- **What:** the card frames and stat boxes stay mounted with the same layout between rounds;
+  only their contents update. A round that hasn't loaded yet (including the very first load)
+  shows skeleton contents with the same structure and classes as real cards, so the same size.
+- **Frames:** the `<article>` is keyed by position (0–9) and the card inside it by match id.
+  React keeps the frames, so nothing below them moves, while each match still gets fresh
+  editing state.
+- **Never the wrong round's matches:** responses are cached by the round they belong to and
+  the page only ever shows the selected round's own entry. Clicking quickly through rounds can
+  leave older requests in flight; when they land they fill their own round's cache slot (useful
+  if you go back) but can't appear under the current title. Within a round, only the newest
+  request may write, so an older response can't overwrite a newer one. Tested by holding back
+  an older round's response in a real browser, and by unit tests on `roundRequests.ts`.
+- **Prefetch:** after a round loads, the previous and next rounds' matches and form are
+  fetched, so Prev/Next usually shows instantly. A cached round is still refetched when you
+  open it, so lock state and results are never older than the visit.
+- **Stat boxes** mount once the signed-in state is known (signed-out users don't have them, so
+  reserving space before then would shift the layout for them instead).
+
+Alternatives considered: keeping the previous round's cards on screen (dimmed) while the next
+one loads (it showed one round's matches under another round's title); cancelling superseded
+requests with `AbortController` (also works, but the late responses are worth keeping as cache).

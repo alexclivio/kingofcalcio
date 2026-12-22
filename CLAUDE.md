@@ -351,6 +351,23 @@ Test at **390, 768, 1024, and 1280 px** widths before marking any UI step done.
 
 ### Match card structure (all states)
 
+**Loading and round switches** (fixtures page):
+- The card frames (`CardFrame`, the `<article>`) are keyed by position and stay mounted from
+  the first load through every round switch; only their contents change. Each card's contents
+  are keyed by match id, so a new match never inherits another's editing state.
+- **First load:** 10 skeleton cards (`SkeletonCardContent`) with the real 5-row structure and
+  classes, so they are exactly the size of real cards (230 px tall); the stat boxes show
+  skeleton values. No "Loading…" text.
+- **Matches are cached by round** (`matchesByRound`). Every response is stored under its own
+  round and the page only shows the selected round's entry (`matchesForRound()`), so a late
+  response for a round you've clicked past can never appear under another round's title.
+  Only the newest request per round may write (`createRequestGuard()` in `roundRequests.ts`).
+- **Round switch:** a cached round shows instantly and is refetched in the background (lock
+  state, results). An uncached round shows skeleton contents in the same frames until it loads.
+- **Prefetch:** once a round is on screen, the previous and next rounds' matches and form are
+  fetched into the cache (`neighbourRounds()`), so Prev/Next is usually instant.
+- The stat boxes are mounted once the signed-in state is known and never unmount after that.
+
 Every card — open, locked, finished, or future — uses the same 5-row DOM so card heights
 never shift between states. The only elements ever hidden are the `−`/`+` steppers, with
 `visibility:hidden` (not `display:none`) so they keep their space.

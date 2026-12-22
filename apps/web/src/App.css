@@ -637,6 +637,25 @@ body {
 /* ════════════════════════════════════════
    STATUS / LOADING
    ════════════════════════════════════════ */
+/* Skeleton placeholders (a round whose matches haven't loaded yet). Each bar sits inside the same element a real value
+   would, so a skeleton card has exactly the real card's size. */
+.skel {
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: 6px;
+  background: var(--chip);
+  animation: skel-pulse 1.4s ease-in-out infinite;
+}
+.skel--when   { width: 140px; height: 14px; }
+.skel--name   { width: 96px;  height: 14px; }
+.skel--num    { width: 14px;  height: 16px; }
+.skel--status { width: 120px; height: 13px; }
+.skel--stat   { width: 36px;  height: 18px; }
+.skel-chip    { animation: skel-pulse 1.4s ease-in-out infinite; }
+
+@keyframes skel-pulse { 50% { opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) { .skel, .skel-chip { animation: none; } }
+
 .status-msg {
   font-size: 14px;
   color: var(--muted);
