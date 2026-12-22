@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MatchDto, MeResponse, OpenRoundResponse, PredictionDto, RoundFormResponse, RoundMatchesResponse, StandingsResponse } from '@footyprophet/shared';
-import { RESERVED_USERNAMES, computeDisplayRound, computeRoundStatusLine, parseKickoff, roundHasForm, validateUsernameFormat } from '@footyprophet/shared';
+import { RESERVED_USERNAMES, computeDisplayRound, computeRoundStatusLine, parseKickoff, formIsBlank, validateUsernameFormat } from '@footyprophet/shared';
 import { apiFetch } from './api';
 import Layout from './Layout';
 import StandingsTable from './StandingsTable';
@@ -550,9 +550,9 @@ export default function App() {
   }, [season]);
 
   useEffect(() => {
-    // Rounds without form boxes ("–") need no request: the rule is decided from round numbers.
+    // Rounds after the open round show five "–" boxes: no request needed.
     if (season === null || displayRound === null || openRound === null) return;
-    if (!roundHasForm(displayRound, openRound)) return;
+    if (formIsBlank(displayRound, openRound)) return;
     let cancelled = false;
     apiFetch<RoundFormResponse>(`/api/rounds/${season}/${displayRound}/form`)
       .then(data => { if (!cancelled) setRoundForm(data); })

@@ -503,13 +503,6 @@ body {
   gap: 2px;
 }
 
-/* Rounds 1–5: no form yet */
-.team-meta__noform {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
 .form__chip {
   width: 14px;
   height: 14px;
@@ -527,10 +520,13 @@ body {
 .form__chip--D { background: var(--form-draw); }
 .form__chip--L { background: var(--form-loss); }
 
-/* No result in that round (e.g. postponed): hollow outline, no letter, so it can't be mistaken for a draw */
+/* No result for that round (before round 1, postponed, a future round): outlined box with a
+   muted "–", so it can't be mistaken for a draw (solid grey with a white D) */
 .form__chip--empty {
+  box-sizing: border-box;
   background: transparent;
   border: 1px solid var(--border2);
+  color: var(--muted);
 }
 
 /* Narrow cards (< 314px inside: small phones, tight grid columns).

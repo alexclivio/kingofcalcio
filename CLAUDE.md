@@ -210,8 +210,10 @@ Public:
   sorted by position. `rows` is empty before the first sync.
 - `GET /api/rounds/:season/:round/form`: every team's form going into round N: 5 slots for
   rounds N-5 … N-1 by the round a match belongs to, finished matches only, oldest first;
-  a `null` slot = no result in that round (e.g. postponed). `teams` is `null` for rounds 1–5.
-  The fixtures page doesn't call it for rounds without form (see Team label).
+  always exactly 5 slots per team; a `null` slot = no result for that round (a round before
+  round 1, a postponed match not yet played, or every slot when N is after the open round).
+  `fromRound` = N-5 (below 1 for rounds 1–5). The page doesn't call it for rounds after the
+  open round.
 
 Signed in:
 - `/api/auth/*`: handled by Better Auth
@@ -310,7 +312,7 @@ Added with the fixtures redesign (in `App.css` / `Layout.css`; trophies in `Lead
 
 The bronze number is dark, not the mockup's white (white on bronze is 2.8:1, too faint at 8.5 px).
 Form colours are darker than the mockup's so the white letter stays readable. A round with no
-result is a hollow `--border2` outline with no letter, so it can't be mistaken for a draw.
+result is an outlined `--border2` box with a `–` in `--muted`, so it can't be mistaken for a draw.
 
 Font: **Inter** (system fallback: `ui-sans-serif, system-ui, sans-serif`).
 Minimum tap target: **44 × 44 px** on every interactive element.
@@ -367,13 +369,21 @@ Row 5: footer  (min-height 44px) — status text  |  Done/Edit button (open only
 
 - **Team label** (`TeamLabel.tsx`, shared by both card types): crest, short name, and under it
   - league position (`13th`): **current and open rounds only** (it's today's table);
-  - form going into the viewed round: 5 boxes for rounds N-5 … N-1, oldest left, W/D/L
-    letter on `--form-*`, hollow box for a round with no result.
-  - **Rounds 1–5 and rounds after the open round** show a single `–` instead of the boxes
-    (`roundHasForm()` in shared). Decided from round numbers alone, so the `–` shows even if
-    the form request fails, and the page doesn't request form for those rounds at all.
-  The boxes line is hidden while loading or if the request fails; the page still works without it.
-  Built by `buildTeamMeta()` (`apps/web/src/teamMeta.ts`), which is what the UI test renders.
+  - form going into the viewed round: **always exactly 5 boxes**, never a single `–`. One box
+    per previous round N-5 … N-1, oldest left, newest right. W/D/L letter on `--form-*`; a round
+    with no result is an outlined box with a muted `–` inside.
+
+    | Round | Boxes |
+    |---|---|
+    | 1 | – – – – – |
+    | 2 | – – – – W (round 1 on the right) |
+    | 3 | – – – W D |
+    | 6+ | five results, e.g. W D L W W |
+    | after the open round | – – – – – (fills in when the round opens; `formIsBlank()`) |
+    | postponed, not yet played | – in that round's box |
+
+  While loading or if the request fails, the five boxes are empty (`–`), so the card never
+  changes size. Built by `buildTeamMeta()` (`apps/web/src/teamMeta.ts`), which the UI test renders.
 
 - **Score column:** `[−][PICK][+][FT]` — all four elements always rendered.
   `−` and `+` steppers are `visibility:hidden` when not editing.

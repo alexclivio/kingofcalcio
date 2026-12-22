@@ -251,3 +251,28 @@ coloured circle (reads as a status badge rather than a trophy).
 Alternatives considered: React Testing Library + jsdom (two new dev dependencies for checks
 that static markup already covers); a server-side rule in the API (couples a display rule to
 the open round on every request).
+
+---
+
+## Team form is always five boxes (replaces the single "–")
+
+- **Rule:** every team label shows exactly five form boxes, one per previous round, oldest on
+  the left, newest on the right. A box whose round has no result shows a muted "–" in an
+  outlined box (a draw is solid grey with a white D, so the two can't be confused).
+  - Round 1: – – – – –. Round 2: – – – – W. Round 3: – – – W D. Round 6 on: five results.
+  - Any round after the open round: – – – – –; form fills in when the round opens.
+  - A postponed match not yet played: "–" in that round's box.
+- **Why:** a fixed five-box strip reads the same on every card and every round, and early
+  rounds still show what *has* happened (round 3 shows rounds 1 and 2) instead of hiding it.
+- **API:** `GET /api/rounds/:season/:round/form` now always returns every team with five slots;
+  `teams` is never `null` and `fromRound` is N-5 even when that's below 1 (those slots are
+  null). Rounds after the open round return all-null slots, so the API and the page agree;
+  `formIsBlank(round, openRound)` in shared is the one rule both use.
+- **Loading / failed request:** five empty boxes, so the card layout never changes and no
+  state ever renders a different shape. Same reasoning as the previous entry (don't let the
+  request decide the layout), applied to every round.
+- **Screen readers:** one sentence per strip ("Form, rounds 1 to 2: won, drew"), leaving out
+  slots before round 1; round 1 reads "Form: no previous rounds".
+
+Supersedes "The form '–' is decided by round numbers" and the "rounds 1–5 show '–'" part of
+"Team form is per round".

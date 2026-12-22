@@ -1,4 +1,4 @@
-// Renders real team labels for different rounds and checks what's under the team name.
+// Renders real team labels for different rounds and checks the five form boxes.
 // Uses react-dom/server, so no browser or DOM library is needed.
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -11,69 +11,65 @@ const CURRENT_ROUND = 16;
 const TEAM: TeamDto = { id: 7, name: 'Genoa CFC', shortName: 'Genoa', tla: 'GEN', crestUrl: null };
 const positions = new Map([[7, 14]]);
 
-// The form response the page would get for round 16 (rounds 11–15).
-const FORM_16: RoundFormResponse = {
-  season: 2026, round: 16, fromRound: 11,
-  teams: [{ teamId: 7, results: ['W', 'D', null, 'L', 'W'] as (FormResult | null)[] }],
-};
+// The form responses the page would get from the API.
+const formFor = (round: number, results: (FormResult | null)[]): RoundFormResponse =>
+  ({ season: 2026, round, fromRound: round - 5, teams: [{ teamId: 7, results }] });
 
+/** Renders the label and reads the five boxes back as text: a letter, or "–" for an empty box. */
 function render(round: number, form: RoundFormResponse | null) {
   const meta = buildTeamMeta({ round, openRound: OPEN_ROUND, currentRound: CURRENT_ROUND, positions, form });
   const html = renderToStaticMarkup(<TeamLabel team={TEAM} meta={meta(TEAM.id)} />);
-  return {
-    html,
-    boxes: (html.match(/class="form__chip /g) ?? []).length,
-    dash: html.includes('team-meta__noform') && html.includes('>–<'),
-    position: html.includes('team-meta__pos'),
-  };
+  const boxes = [...html.matchAll(/class="form__chip form__chip--(W|D|L|empty)">([^<]*)</g)]
+    .map(([, kind, text]) => (kind === 'empty' ? `(${text})` : text));
+  return { html, boxes: boxes.join(' '), position: html.includes('team-meta__pos') };
 }
 
-describe('team label under the name', () => {
-  it('round 3 shows a single "–" and no boxes', () => {
-    const r = render(3, null);
-    expect(r.dash).toBe(true);
-    expect(r.boxes).toBe(0);
+describe('team form on fixture cards: always five boxes, newest on the right', () => {
+  it('round 1: – – – – –', () => {
+    expect(render(1, formFor(1, [null, null, null, null, null])).boxes).toBe('(–) (–) (–) (–) (–)');
   });
 
-  it('round 3 shows "–" even when the form request failed or never ran', () => {
-    // The bug: the "–" used to depend on the form response, so a failed request hid it.
-    expect(render(3, null).dash).toBe(true);
-    expect(render(5, null).dash).toBe(true);
+  it('round 2: – – – – W', () => {
+    expect(render(2, formFor(2, [null, null, null, null, 'W'])).boxes).toBe('(–) (–) (–) (–) W');
   });
 
-  it('a round after the open round shows "–", no boxes and no position', () => {
+  it('round 3: – – – W D, with a screen-reader sentence for rounds 1 to 2 only', () => {
+    const r = render(3, formFor(3, [null, null, null, 'W', 'D']));
+    expect(r.boxes).toBe('(–) (–) (–) W D');
+    expect(r.html).toContain('aria-label="Form, rounds 1 to 2: won, drew"');
+  });
+
+  it('round 16: five results and its league position (current round)', () => {
+    const r = render(16, formFor(16, ['W', 'D', 'L', 'W', 'W']));
+    expect(r.boxes).toBe('W D L W W');
+    expect(r.position).toBe(true);
+  });
+
+  it('a postponed match not yet played: "–" in that round\'s box', () => {
+    expect(render(16, formFor(16, ['W', null, 'D', 'L', 'W'])).boxes).toBe('W (–) D L W');
+  });
+
+  it('rounds after the open round: – – – – –, no position, even if handed results', () => {
     for (const round of [OPEN_ROUND + 1, 38]) {
-      const r = render(round, null);
-      expect(r.dash).toBe(true);
-      expect(r.boxes).toBe(0);
+      const r = render(round, formFor(round, ['W', 'W', 'W', 'W', 'W']));
+      expect(r.boxes).toBe('(–) (–) (–) (–) (–)');
       expect(r.position).toBe(false);
     }
   });
 
-  it('a future round ignores any form data it is handed', () => {
-    const futureForm: RoundFormResponse = { ...FORM_16, round: 20, fromRound: 15 };
-    const r = render(20, futureForm);
-    expect(r.dash).toBe(true);
-    expect(r.boxes).toBe(0);
+  it('while loading or after a failed request: five empty boxes, never a single "–"', () => {
+    expect(render(16, null).boxes).toBe('(–) (–) (–) (–) (–)');
+    expect(render(3, null).boxes).toBe('(–) (–) (–) (–) (–)');
+    expect(render(3, null).html).not.toContain('noform');
   });
 
-  it('round 16 shows five boxes, hollow for a round with no result, and its position', () => {
-    const r = render(16, FORM_16);
-    expect(r.dash).toBe(false);
-    expect(r.boxes).toBe(5);
-    expect((r.html.match(/form__chip--empty/g) ?? []).length).toBe(1);
-    expect(r.html).toContain('Form, rounds 11 to 15: won, drew, no result, lost, won');
-    expect(r.position).toBe(true); // 16 is the current round
+  it('ignores a response for a different round', () => {
+    expect(render(16, formFor(15, ['L', 'L', 'L', 'L', 'L'])).boxes).toBe('(–) (–) (–) (–) (–)');
   });
 
-  it('round 16 hides the line while its form is loading (no "–", no boxes)', () => {
-    const r = render(16, null);
-    expect(r.dash).toBe(false);
-    expect(r.boxes).toBe(0);
-  });
-
-  it('round 6 is the first round with boxes', () => {
-    const form6: RoundFormResponse = { ...FORM_16, round: 6, fromRound: 1 };
-    expect(render(6, form6).boxes).toBe(5);
+  it('a draw and an empty box render differently', () => {
+    const html = render(16, formFor(16, ['D', null, 'D', null, 'D'])).html;
+    expect(html).toContain('form__chip--D">D<');
+    expect(html).toContain('form__chip--empty">–<');
   });
 });

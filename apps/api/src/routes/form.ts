@@ -6,6 +6,7 @@ import { FORM_ROUNDS } from '@footyprophet/shared';
 import { db } from '../db/index';
 import { matches } from '../db/schema';
 import { computeRoundForm } from '../lib/computeForm';
+import { getOpenRound } from '../lib/openRound';
 
 const router = Router();
 
@@ -14,7 +15,7 @@ const paramsSchema = z.object({
   round: z.string().regex(/^\d{1,2}$/).transform(Number).pipe(z.number().int().min(1).max(38)),
 });
 
-// Public: every team's form going into round N (results from rounds N-5 … N-1).
+// Public: every team's form going into round N: 5 slots for rounds N-5 … N-1, always.
 router.get('/rounds/:season/:round/form', async (req: Request, res: Response) => {
   const parsed = paramsSchema.safeParse(req.params);
   if (!parsed.success) {
@@ -23,13 +24,8 @@ router.get('/rounds/:season/:round/form', async (req: Request, res: Response) =>
   }
   const { season, round } = parsed.data;
 
-  if (round <= FORM_ROUNDS) {
-    const result: RoundFormResponse = { season, round, fromRound: null, teams: null };
-    res.json(result);
-    return;
-  }
-
-  const fromRound = round - FORM_ROUNDS;
+  const fromRound = round - FORM_ROUNDS; // below 1 for rounds 1–5: those slots stay empty
+  const openRound = await getOpenRound(season);
 
   // Every team in the season gets an entry, even one with no result in the window.
   const teamRows = await db
@@ -59,7 +55,7 @@ router.get('/rounds/:season/:round/form', async (req: Request, res: Response) =>
     ));
 
   const teamIds = teamRows.map(t => Number(t.teamId));
-  const form = computeRoundForm(windowMatches, teamIds, round)!;
+  const form = computeRoundForm(windowMatches, teamIds, round, openRound);
 
   const result: RoundFormResponse = {
     season,

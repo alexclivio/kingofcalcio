@@ -79,7 +79,9 @@ export interface TeamRoundForm {
   /**
    * Always FORM_ROUNDS slots, one per previous round, oldest first:
    * results[0] is round N-5, results[4] is round N-1 (most recent on the right).
-   * null = no finished match for this team in that round (e.g. postponed, not yet played).
+   * null = no result for that round: a round before round 1 (rounds 1–5 have fewer than 5
+   * previous rounds), no finished match for this team (e.g. postponed, not yet played), or
+   * every slot when N is after the open round.
    */
   results: (FormResult | null)[];
 }
@@ -88,10 +90,10 @@ export interface TeamRoundForm {
 export interface RoundFormResponse {
   season: number;
   round: number;
-  /** First round counted (N-5); null when there aren't 5 previous rounds. */
-  fromRound: number | null;
-  /** null for rounds 1–5: there aren't 5 previous rounds, the UI shows "–". */
-  teams: TeamRoundForm[] | null;
+  /** Round of the leftmost slot (N-5). Below 1 for rounds 1–5: those slots are always null. */
+  fromRound: number;
+  /** Every team in the season, each with exactly FORM_ROUNDS slots. */
+  teams: TeamRoundForm[];
 }
 
 export interface StandingsResponse {
@@ -403,11 +405,9 @@ export function trophyTier(rank: number): TrophyTier | null {
 }
 
 /**
- * Whether a round shows form boxes under team names. Rounds 1–5 don't (there aren't 5
- * previous rounds), and nor do rounds after the open round (their window includes rounds not
- * played yet). Both show a single "–" instead. Decided from round numbers alone, so the "–"
- * never depends on the form request succeeding.
+ * Rounds after the open round show no results in their form boxes (all "–"): form only
+ * fills in once the round opens. Used by the API and by the page (which skips the request).
  */
-export function roundHasForm(round: number, openRound: number): boolean {
-  return round > FORM_ROUNDS && round <= openRound;
+export function formIsBlank(round: number, openRound: number): boolean {
+  return round > openRound;
 }

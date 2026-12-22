@@ -4,6 +4,7 @@ import { computeRoundForm, type FormMatch } from '../computeForm';
 const A = 1;
 const B = 2;
 const C = 3;
+const OPEN = 17; // open round in these tests: rounds up to 17 have form
 
 // Kickoff follows the round (one week apart) unless a test overrides it
 function match(
@@ -25,25 +26,38 @@ describe('computeRoundForm', () => {
       match(15, A, B, 0, 4),  // the round being viewed: ignored
       match(16, A, C, 0, 4, 'scheduled'), // future: ignored
     ];
-    const form = computeRoundForm(ms, [A, B, C], 15)!;
+    const form = computeRoundForm(ms, [A, B, C], 15, OPEN);
     expect(form.get(A)).toEqual(['W', 'D', 'L', 'W', 'W']);
     expect(form.get(B)).toEqual(['L', 'D', null, null, 'L']); // B didn't play in rounds 12–13
     expect(form.get(C)).toEqual([null, null, 'W', 'L', null]);
   });
 
-  it('rounds 1–5 return null (not enough previous rounds; the UI shows "–")', () => {
-    const ms = [match(1, A, B, 1, 0), match(2, A, B, 1, 0)];
-    for (const round of [1, 2, 3, 4, 5]) {
-      expect(computeRoundForm(ms, [A, B], round)).toBeNull();
-    }
+  // The exact cases from the spec (newest result on the right)
+  const early = [match(1, A, B, 1, 0), match(2, B, A, 1, 1), match(3, A, C, 0, 2), match(4, C, A, 1, 2), match(5, A, B, 3, 1)];
+
+  it('round 1: – – – – – (no previous rounds)', () => {
+    expect(computeRoundForm(early, [A], 1, OPEN).get(A)).toEqual([null, null, null, null, null]);
   });
 
-  it('round 6 is the first with form, covering rounds 1–5', () => {
-    const form = computeRoundForm([match(1, A, B, 1, 0), match(5, B, A, 1, 0)], [A], 6)!;
-    expect(form.get(A)).toEqual(['W', null, null, null, 'L']);
+  it('round 2: – – – – W (round 1 in the rightmost box)', () => {
+    expect(computeRoundForm(early, [A], 2, OPEN).get(A)).toEqual([null, null, null, null, 'W']);
   });
 
-  it('a postponed match not yet played is skipped: its round slot stays empty', () => {
+  it('round 3: – – – W D', () => {
+    expect(computeRoundForm(early, [A], 3, OPEN).get(A)).toEqual([null, null, null, 'W', 'D']);
+  });
+
+  it('round 6: five results, covering rounds 1–5', () => {
+    expect(computeRoundForm(early, [A], 6, OPEN).get(A)).toEqual(['W', 'D', 'L', 'W', 'W']);
+  });
+
+  it('a round after the open round: – – – – –, even though its window has results', () => {
+    const ms = [match(13, A, B, 1, 0), match(14, A, B, 1, 0), match(15, A, B, 1, 0), match(16, A, B, 1, 0), match(17, A, B, 1, 0)];
+    expect(computeRoundForm(ms, [A], OPEN + 1, OPEN).get(A)).toEqual([null, null, null, null, null]);
+    expect(computeRoundForm(ms, [A], OPEN, OPEN).get(A)).toEqual([null, 'W', 'W', 'W', 'W']); // the open round itself fills in (rounds 12–16)
+  });
+
+  it('a postponed match not yet played: "–" in that round\'s box', () => {
     const ms = [
       match(10, A, B, 1, 0),
       match(11, A, B, null, null, 'postponed'),
@@ -51,14 +65,14 @@ describe('computeRoundForm', () => {
       match(13, A, B, 0, 2),
       match(14, A, B, 3, 0),
     ];
-    expect(computeRoundForm(ms, [A], 15)!.get(A)).toEqual(['W', null, 'D', 'L', 'W']);
+    expect(computeRoundForm(ms, [A], 15, OPEN).get(A)).toEqual(['W', null, 'D', 'L', 'W']);
   });
 
   it('a postponed match played late counts in its own round, not when it was played', () => {
     // Round-11 match actually played after round 14's
     const late = match(11, A, B, 0, 1, 'finished', new Date(Date.UTC(2026, 11, 30)));
     const ms = [match(10, A, B, 1, 0), late, match(12, A, B, 1, 1), match(13, A, B, 2, 2), match(14, A, B, 3, 0)];
-    expect(computeRoundForm(ms, [A], 15)!.get(A)).toEqual(['W', 'L', 'D', 'D', 'W']);
+    expect(computeRoundForm(ms, [A], 15, OPEN).get(A)).toEqual(['W', 'L', 'D', 'D', 'W']);
   });
 
   it('cancelled/awarded matches and missing scores do not count', () => {
@@ -67,11 +81,11 @@ describe('computeRoundForm', () => {
       match(11, A, B, null, 1, 'finished'),
       match(12, A, B, 2, 0),
     ];
-    expect(computeRoundForm(ms, [A], 15)!.get(A)).toEqual([null, null, 'W', null, null]);
+    expect(computeRoundForm(ms, [A], 15, OPEN).get(A)).toEqual([null, null, 'W', null, null]);
   });
 
   it('every requested team gets 5 slots, even with no matches; others are ignored', () => {
-    const form = computeRoundForm([match(14, A, B, 1, 0)], [C], 15)!;
+    const form = computeRoundForm([match(14, A, B, 1, 0)], [C], 15, OPEN);
     expect(form.get(C)).toEqual([null, null, null, null, null]);
     expect(form.has(A)).toBe(false);
   });

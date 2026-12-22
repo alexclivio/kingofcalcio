@@ -24,10 +24,34 @@ async function latestSeason(): Promise<number | null> {
 }
 
 describe('GET /api/rounds/:season/:round/form', () => {
-  it('round 3: no form (teams null), so the UI shows "–"', async () => {
-    const res = await request(app).get('/api/rounds/2026/3/form');
+  it('round 1: every team has 5 empty slots', async () => {
+    const res = await request(app).get('/api/rounds/2026/1/form');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ season: 2026, round: 3, fromRound: null, teams: null });
+    const body = res.body as RoundFormResponse;
+    expect(body.fromRound).toBe(-4);
+    expect(body.teams.length).toBeGreaterThan(0);
+    for (const t of body.teams) expect(t.results).toEqual([null, null, null, null, null]);
+  });
+
+  it('round 3: three empty slots, then rounds 1 and 2', async () => {
+    const res = await request(app).get('/api/rounds/2026/3/form');
+    const body = res.body as RoundFormResponse;
+    for (const t of body.teams) {
+      expect(t.results).toHaveLength(5);
+      expect(t.results.slice(0, 3)).toEqual([null, null, null]);
+    }
+    // Rounds 1 and 2 are finished in the dev data: most teams have both results
+    expect(body.teams.some(t => t.results[3] !== null && t.results[4] !== null)).toBe(true);
+  });
+
+  it('the round after the open round: every slot empty', async () => {
+    const open = await request(app).get('/api/rounds/open');
+    const { season, round } = open.body as { season: number; round: number };
+    if (round >= 38) { console.warn('Skipping: open round is the last one'); return; }
+    const res = await request(app).get(`/api/rounds/${season}/${round + 1}/form`);
+    const body = res.body as RoundFormResponse;
+    expect(body.teams.length).toBeGreaterThan(0);
+    for (const t of body.teams) expect(t.results).toEqual([null, null, null, null, null]);
   });
 
   it('round 15: 5 slots per team, each matching that team\'s finished match in rounds 10–14', async () => {
@@ -38,15 +62,15 @@ describe('GET /api/rounds/:season/:round/form', () => {
     expect(res.status).toBe(200);
     const body = res.body as RoundFormResponse;
     expect(body.fromRound).toBe(10);
-    expect(body.teams!.length).toBeGreaterThan(0);
+    expect(body.teams.length).toBeGreaterThan(0);
 
-    for (const t of body.teams!) {
+    for (const t of body.teams) {
       expect(t.results).toHaveLength(5);
       for (const r of t.results) expect([null, 'W', 'D', 'L']).toContain(r);
     }
 
     // Cross-check one team slot by slot against the DB
-    const team = body.teams![0];
+    const team = body.teams[0];
     for (let i = 0; i < 5; i++) {
       const round = 10 + i;
       const rows = await db
