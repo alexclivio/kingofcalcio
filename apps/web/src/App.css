@@ -374,7 +374,7 @@ body {
 
 .card-when { font-size: 14px; font-weight: 600; color: var(--muted); }
 
-/* Row 2 — YOU / FT label row */
+/* Row 2 — PICK / FT label row (always shown) */
 .card-row-labels {
   height: 16px;
   display: flex;
@@ -602,7 +602,7 @@ body {
   font-weight: 700;
 }
 
-/* FT score value shown beside the user's pick on finished cards */
+/* FT column, shown on every card: the final score once finished, "–" until then (both muted) */
 .ft-val {
   width: 32px;
   text-align: center;

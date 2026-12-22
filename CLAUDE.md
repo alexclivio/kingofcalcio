@@ -350,12 +350,12 @@ Test at **390, 768, 1024, and 1280 px** widths before marking any UI step done.
 ### Match card structure (all states)
 
 Every card — open, locked, finished, or future — uses the same 5-row DOM so card heights
-never shift between states. `visibility:hidden` (not `display:none`) is used to preserve
-layout space for invisible elements.
+never shift between states. The only elements ever hidden are the `−`/`+` steppers, with
+`visibility:hidden` (not `display:none`) so they keep their space.
 
 ```
 Row 1: header  (min-height 36px) — kickoff / status text  |  badge or 2× button
-Row 2: labels  (height 16px)     — "YOU" and "FT" column headers (hidden unless finished)
+Row 2: labels  (height 16px)     — "PICK" and "FT" column headers (always shown)
 Row 3: home    (min-height 44px) — team label  |  [−] pick [+] ft-score
 Row 4: away    (min-height 44px) — team label  |  [−] pick [+] ft-score
 Row 5: footer  (min-height 44px) — status text  |  Done/Edit button (open only)
@@ -377,9 +377,11 @@ Row 5: footer  (min-height 44px) — status text  |  Done/Edit button (open only
 
 - **Score column:** `[−][PICK][+][FT]` — all four elements always rendered.
   `−` and `+` steppers are `visibility:hidden` when not editing.
-  `FT` score and the "YOU / FT" label row are `visibility:hidden` unless the match is finished.
-  The **user's pick** is always the large (20 px) number; the actual final score is smaller (16 px,
-  muted) in the FT column.
+  The "PICK / FT" label row and the FT column are **always shown** on every card (open, locked,
+  finished; current, past and future rounds). FT shows `–` in `var(--muted)` for each team until
+  the match is finished, then the final score.
+  The **user's pick** is always the large (20 px) number (`–` when there's none); the final score
+  is smaller (16 px, muted) in the FT column.
 
 - **Header right:**
   - Open: 2× banker toggle button

@@ -237,15 +237,8 @@ function PredictionCard({ match, teamMeta, season, bankerIsLocked, onPredictionS
         </button>
       </div>
 
-      {/* Row 2: YOU/FT label row (always hidden on the prediction card) */}
-      <div className="card-row-labels" aria-hidden="true" style={{ visibility: 'hidden' }}>
-        <div className="card-labels">
-          <span className="lbl-spacer" />
-          <span className="lbl-col">You</span>
-          <span className="lbl-spacer" />
-          <span className="lbl-col">FT</span>
-        </div>
-      </div>
+      {/* Row 2: PICK / FT label row, shown on every card */}
+      <CardLabels />
 
       {/* Row 3: Home team + stepper */}
       <div className="card-row-team">
@@ -256,7 +249,7 @@ function PredictionCard({ match, teamMeta, season, bankerIsLocked, onPredictionS
             {homeGoals === null ? '–' : homeGoals}
           </span>
           <button className="stepper-btn" style={{ visibility: stepVis }} onClick={() => handleGoalChange('home', 1)} aria-label="More home goals">+</button>
-          <span className="ft-val" style={{ visibility: 'hidden' }} aria-hidden="true">0</span>
+          <FtScore match={match} side="home" />
         </div>
       </div>
 
@@ -269,7 +262,7 @@ function PredictionCard({ match, teamMeta, season, bankerIsLocked, onPredictionS
             {awayGoals === null ? '–' : awayGoals}
           </span>
           <button className="stepper-btn" style={{ visibility: stepVis }} onClick={() => handleGoalChange('away', 1)} aria-label="More away goals">+</button>
-          <span className="ft-val" style={{ visibility: 'hidden' }} aria-hidden="true">0</span>
+          <FtScore match={match} side="away" />
         </div>
       </div>
 
@@ -297,14 +290,32 @@ function PredictionCard({ match, teamMeta, season, bankerIsLocked, onPredictionS
 // ── Fixture card (locked / past / future / signed-out) ───────────────────────
 // Same 5-row structure as PredictionCard so all cards have the same height.
 
+/** Row 2 of every card: column labels over the pick and the full-time score. */
+function CardLabels() {
+  return (
+    <div className="card-row-labels">
+      <div className="card-labels">
+        <span className="lbl-spacer" />
+        <span className="lbl-col">Pick</span>
+        <span className="lbl-spacer" />
+        <span className="lbl-col">FT</span>
+      </div>
+    </div>
+  );
+}
+
+/** Full-time score for one team: the final score once finished, a muted "–" until then. */
+function FtScore({ match, side }: { match: MatchDto; side: 'home' | 'away' }) {
+  const score = side === 'home' ? match.homeScore : match.awayScore;
+  const finished = match.status === 'finished' && score !== null;
+  return <span className="ft-val">{finished ? score : '–'}</span>;
+}
+
 function FixtureCard({ match, teamMeta, isSignedIn }: { match: MatchDto; teamMeta: TeamMetaLookup; isSignedIn: boolean }) {
   const { homeTeam, awayTeam } = match;
   const isFinished = match.status === 'finished';
   const isBanker = match.prediction?.isBanker === true;
   const x2Tag = isBanker && match.prediction !== null;
-
-  const ftVis: React.CSSProperties['visibility'] = isFinished ? 'visible' : 'hidden';
-  const lblVis: React.CSSProperties['visibility'] = isFinished ? 'visible' : 'hidden';
 
   const whenText = (() => {
     const d = parseKickoff(match.kickoffAt);
@@ -360,15 +371,8 @@ function FixtureCard({ match, teamMeta, isSignedIn }: { match: MatchDto; teamMet
         {ptsInfo && <span className={ptsInfo.cls}>{ptsInfo.text}</span>}
       </div>
 
-      {/* Row 2: YOU/FT label row */}
-      <div className="card-row-labels" aria-hidden={!isFinished} style={{ visibility: lblVis }}>
-        <div className="card-labels">
-          <span className="lbl-spacer" />
-          <span className="lbl-col">You</span>
-          <span className="lbl-spacer" />
-          <span className="lbl-col">FT</span>
-        </div>
-      </div>
+      {/* Row 2: PICK / FT label row, shown on every card */}
+      <CardLabels />
 
       {/* Row 3: Home team */}
       <div className="card-row-team">
@@ -379,7 +383,7 @@ function FixtureCard({ match, teamMeta, isSignedIn }: { match: MatchDto; teamMet
             {homePickVal !== undefined ? homePickVal : '–'}
           </span>
           <button className="stepper-btn" style={{ visibility: 'hidden' }} aria-hidden="true" tabIndex={-1}>+</button>
-          <span className="ft-val" style={{ visibility: ftVis }}>{match.homeScore ?? 0}</span>
+          <FtScore match={match} side="home" />
         </div>
       </div>
 
@@ -392,7 +396,7 @@ function FixtureCard({ match, teamMeta, isSignedIn }: { match: MatchDto; teamMet
             {awayPickVal !== undefined ? awayPickVal : '–'}
           </span>
           <button className="stepper-btn" style={{ visibility: 'hidden' }} aria-hidden="true" tabIndex={-1}>+</button>
-          <span className="ft-val" style={{ visibility: ftVis }}>{match.awayScore ?? 0}</span>
+          <FtScore match={match} side="away" />
         </div>
       </div>
 
