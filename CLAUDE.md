@@ -127,6 +127,10 @@ earn points when results come in, and compete on leaderboards. The product name 
 - **Round navigation**: users can browse rounds 1–38 via Prev/Next buttons. Prev is disabled
   at round 1, Next at round 38. The round is in the URL (`/round/:n`) so refresh and back
   button work correctly.
+  The arrows never move when the round changes: the title box is always as wide as
+  "Round 38" (tabular-nums plus an invisible "Round 38" in the same grid cell), and the status
+  line (Open / Finished / Upcoming / "Round N is open") sits on its own line below the arrow row,
+  left-aligned with the left arrow and always one line tall, even while loading.
 - **Server enforcement**: the prediction endpoint (step 7) must reject predictions for any
   round other than the current open round — not just hide the inputs on the client.
 - **Leaderboards:** always computed from `predictions.points`. Never stored as running totals.

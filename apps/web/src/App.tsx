@@ -663,33 +663,51 @@ export default function App() {
     </button>
   );
 
+  // The title box is always as wide as "Round 38" (an invisible copy sits in the same grid
+  // cell; tabular-nums makes every two-digit round the same width), so the arrows on either
+  // side never move when the round changes.
+  const roundTitle = (className: string) => (
+    <h1 className={`round-title ${className}`}>
+      <span className="round-title__sizer" aria-hidden="true">Round {MAX_ROUND}</span>
+      <span className="round-title__text">Round {displayRound}</span>
+    </h1>
+  );
+
+  // Status line on its own line under the arrow row. Always rendered (empty while loading)
+  // so the space it takes never changes the row above it.
+  const roundStatus = (className: string) => (
+    <p
+      className={`round-status ${className}`}
+      style={statusLine?.text ? { color: `var(--${statusLine.color})` } : undefined}
+    >
+      {statusLine?.text && (
+        <>
+          {statusLine.text}
+          {statusLine.openRoundSuffix && (
+            <> · <span style={{ color: 'var(--accent-text)' }}>{statusLine.openRoundSuffix}</span></>
+          )}
+          {statusLine.jumpToRound !== null && (
+            <> · <button
+              className="round-sub__jump"
+              onClick={() => navigate(statusLine.jumpToRound!)}
+            >Jump to Round {statusLine.jumpToRound} →</button></>
+          )}
+        </>
+      )}
+    </p>
+  );
+
   return (
     <Layout activePage="fixtures" currentUser={currentUser}>
       {/* ── Round nav bar (mobile, sticky below header) ── */}
       {displayRound !== null && (
         <nav className="round-bar" aria-label="Round">
-          {prevBtn('round-bar__btn')}
-          <div className="round-bar__center">
-            <h1 className="round-bar__title">Round {displayRound}</h1>
-            {statusLine?.text && (
-              <span
-                className="round-bar__sub"
-                style={{ color: `var(--${statusLine.color})` }}
-              >
-                {statusLine.text}
-                {statusLine.openRoundSuffix && (
-                  <> · <span style={{ color: 'var(--accent-text)' }}>{statusLine.openRoundSuffix}</span></>
-                )}
-                {statusLine.jumpToRound !== null && (
-                  <> · <button
-                    className="round-sub__jump"
-                    onClick={() => navigate(statusLine.jumpToRound!)}
-                  >Jump to Round {statusLine.jumpToRound} →</button></>
-                )}
-              </span>
-            )}
+          <div className="round-bar__row">
+            {prevBtn('round-bar__btn')}
+            {roundTitle('round-bar__title')}
+            {nextBtn('round-bar__btn')}
           </div>
-          {nextBtn('round-bar__btn')}
+          {roundStatus('round-bar__sub')}
         </nav>
       )}
 
@@ -723,29 +741,13 @@ export default function App() {
         {/* Round row + stats boxes (desktop only) */}
         {displayRound !== null && (
           <div className="round-row">
-            <div className="round-row__left">
-              {prevBtn('round-row__btn', 18)}
-              <div className="round-row__title-wrap">
-                <h1 className="round-row__title">Round {displayRound}</h1>
-                {statusLine?.text && (
-                  <span
-                    className="round-row__sub"
-                    style={{ color: `var(--${statusLine.color})` }}
-                  >
-                    {statusLine.text}
-                    {statusLine.openRoundSuffix && (
-                      <> · <span style={{ color: 'var(--accent-text)' }}>{statusLine.openRoundSuffix}</span></>
-                    )}
-                    {statusLine.jumpToRound !== null && (
-                      <> · <button
-                        className="round-sub__jump"
-                        onClick={() => navigate(statusLine.jumpToRound!)}
-                      >Jump to Round {statusLine.jumpToRound} →</button></>
-                    )}
-                  </span>
-                )}
+            <div className="round-row__nav">
+              <div className="round-row__left">
+                {prevBtn('round-row__btn', 18)}
+                {roundTitle('round-row__title')}
+                {nextBtn('round-row__btn', 18)}
               </div>
-              {nextBtn('round-row__btn', 18)}
+              {roundStatus('round-row__sub')}
             </div>
             {isSignedIn && !loading && (
               <div className="stats-boxes">

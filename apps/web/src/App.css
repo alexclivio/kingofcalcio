@@ -84,16 +84,19 @@ body {
   z-index: 40;
   flex: none;
   box-sizing: border-box;
-  padding: 0 8px;
+  padding: 6px 8px 8px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  height: 64px;
+}
+
+@media (min-width: 640px) { .round-bar { display: none; } }
+
+/* Arrows at the edges, fixed-width title centred between them */
+.round-bar__row {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
-
-@media (min-width: 640px) { .round-bar { display: none; } }
 
 .round-bar__btn {
   width: 44px;
@@ -110,16 +113,25 @@ body {
 
 .round-bar__btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-.round-bar__center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-
 .round-bar__title { font-size: 17px; font-weight: 700; }
-/* color is set inline from computeRoundStatusLine */
-.round-bar__sub   { font-size: 12px; font-weight: 600; }
+/* Left edge lines up with the left chevron icon (20px icon centred in a 44px button) */
+.round-bar__sub   { font-size: 12px; font-weight: 600; padding: 0 12px; }
+
+/* ── Round title + status line (shared by the mobile bar and the desktop row) ── */
+/* The invisible "Round 38" and the real title share one grid cell, so the box is always
+   the width of the widest title and the arrows beside it never move. */
+.round-title {
+  display: inline-grid;
+  justify-items: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.round-title__sizer,
+.round-title__text { grid-area: 1 / 1; }
+.round-title__sizer { visibility: hidden; }
+
+/* One line tall even when empty (while loading), so nothing below it shifts either */
+.round-status { margin: 0; min-height: 1.4em; line-height: 1.4; }
 
 /* ── "Jump to Round N →" inline link in the status line ── */
 .round-sub__jump {
@@ -213,15 +225,16 @@ body {
   .round-row {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
   }
 }
 
+/* Arrow row on top, status line on its own line below, left-aligned with the left arrow */
+.round-row__nav     { display: flex; flex-direction: column; gap: 6px; }
 .round-row__left    { display: flex; align-items: center; gap: 8px; }
-.round-row__title-wrap { padding: 0 8px; display: flex; flex-direction: column; gap: 2px; }
-.round-row__title   { font-size: 26px; font-weight: 700; letter-spacing: -0.4px; }
+.round-row__title   { font-size: 26px; font-weight: 700; letter-spacing: -0.4px; padding: 0 8px; }
 .round-row__sub     { font-size: 13px; font-weight: 600; color: var(--good); }
 
 .round-row__btn {
