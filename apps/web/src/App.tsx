@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MatchDto, MeResponse, OpenRoundResponse, PredictionDto, RoundFormResponse, RoundMatchesResponse, StandingsResponse } from '@footyprophet/shared';
-import { RESERVED_USERNAMES, computeDisplayRound, computeRoundStatusLine, parseKickoff, validateUsernameFormat } from '@footyprophet/shared';
+import { RESERVED_USERNAMES, computeDisplayRound, computeRoundStatusLine, parseKickoff, roundHasForm, validateUsernameFormat } from '@footyprophet/shared';
 import { apiFetch } from './api';
 import Layout from './Layout';
 import StandingsTable from './StandingsTable';
-import { TeamLabel, type TeamMeta } from './TeamLabel';
+import { TeamLabel } from './TeamLabel';
+import { buildTeamMeta, type TeamMetaLookup } from './teamMeta';
 import './App.css';
 
 const MAX_ROUND = 38;
@@ -65,7 +66,6 @@ function IconLock() {
 // ── Prediction card (open round, not locked, signed in with username) ─────────
 
 /** Position + form to show under a team name, for the round being viewed. */
-type TeamMetaLookup = (teamId: number) => TeamMeta;
 
 interface PredictionCardProps {
   match: MatchDto;
@@ -546,13 +546,15 @@ export default function App() {
   }, [season]);
 
   useEffect(() => {
-    if (season === null || displayRound === null) return;
+    // Rounds without form boxes ("–") need no request: the rule is decided from round numbers.
+    if (season === null || displayRound === null || openRound === null) return;
+    if (!roundHasForm(displayRound, openRound)) return;
     let cancelled = false;
     apiFetch<RoundFormResponse>(`/api/rounds/${season}/${displayRound}/form`)
       .then(data => { if (!cancelled) setRoundForm(data); })
       .catch(() => { if (!cancelled) setRoundForm(null); });
     return () => { cancelled = true; };
-  }, [season, displayRound]);
+  }, [season, displayRound, openRound]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -604,27 +606,16 @@ export default function App() {
 
   const isSignedIn = currentUser !== null && currentUser !== undefined;
 
-  // Position is today's table, so it's only meaningful on the current and open rounds.
-  const showPosition = displayRound !== null && (displayRound === currentRound || displayRound === openRound);
   const positionByTeam = useMemo(
     () => new Map((standings?.rows ?? []).map(r => [r.team.id, r.position])),
     [standings],
   );
-  // Ignore a form response for a different round (the previous one, while the new one loads),
-  // so a card never shows another round's form.
-  const viewedForm = roundForm && roundForm.season === season && roundForm.round === displayRound
-    ? roundForm
-    : null;
-  const formByTeam = useMemo(
-    () => new Map((viewedForm?.teams ?? []).map(t => [t.teamId, t.results])),
-    [viewedForm],
-  );
-  const teamMeta: TeamMetaLookup = (teamId) => ({
-    position: showPosition ? positionByTeam.get(teamId) ?? null : null,
-    form: viewedForm === null ? undefined          // loading or failed: hide
-      : viewedForm.teams === null ? null           // rounds 1–5: "–"
-      : formByTeam.get(teamId) ?? undefined,
-    fromRound: viewedForm?.fromRound ?? null,
+  const teamMeta = buildTeamMeta({
+    round: displayRound,
+    openRound,
+    currentRound,
+    positions: positionByTeam,
+    form: roundForm && roundForm.season === season ? roundForm : null,
   });
 
   const predictedCount = roundMatches.filter(m => m.prediction !== null).length;

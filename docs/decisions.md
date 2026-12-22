@@ -223,3 +223,31 @@ breakpoint at 1024 px for the panel (cards too narrow beside it at 1024).
 
 Alternatives considered: an emoji (🥇, looks different on every OS and can't be themed); a
 coloured circle (reads as a status badge rather than a trophy).
+
+---
+
+## The form "–" is decided by round numbers, not by the form request
+
+- **Rule:** rounds 1–5 and every round after the open round show a single "–" under the team
+  name instead of five form boxes; open and past rounds from 6 on show the boxes. The line is
+  kept either way, so card layout doesn't change. League position still shows on the current
+  and open rounds only.
+- **Why future rounds get "–":** their five-round window includes rounds not played yet, so
+  the boxes would be mostly hollow and suggest missing data rather than "not played".
+- **The bug this fixes:** the page only showed "–" when the form request came back saying
+  "no form for this round". If the request failed (e.g. an API without the endpoint, like a
+  stale local server, or a cold Render instance timing out), the line was hidden and rounds
+  1–5 showed nothing. Whether a round has form is known from the round number and the open
+  round, so the page now decides it itself (`roundHasForm()` in shared) and skips the request
+  for those rounds. A failed request now only hides the boxes on rounds that have them.
+- The API is unchanged: `/form` still returns `teams: null` for rounds 1–5. Making it also
+  return `null` for future rounds would need the open round on the server, for a case the
+  page no longer asks about.
+- **UI test:** `apps/web/src/__tests__/teamLabel.test.tsx` renders `TeamLabel` with
+  `react-dom/server` for rounds 3, 5, 16, 18, 20 and 38. Vitest was already the API's runner
+  (same version, so nothing new is installed); no DOM library or browser is needed for
+  checking rendered markup.
+
+Alternatives considered: React Testing Library + jsdom (two new dev dependencies for checks
+that static markup already covers); a server-side rule in the API (couples a display rule to
+the open round on every request).

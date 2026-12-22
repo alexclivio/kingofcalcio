@@ -401,3 +401,13 @@ export function trophyTier(rank: number): TrophyTier | null {
   if (rank === 3) return 'bronze';
   return null;
 }
+
+/**
+ * Whether a round shows form boxes under team names. Rounds 1–5 don't (there aren't 5
+ * previous rounds), and nor do rounds after the open round (their window includes rounds not
+ * played yet). Both show a single "–" instead. Decided from round numbers alone, so the "–"
+ * never depends on the form request succeeding.
+ */
+export function roundHasForm(round: number, openRound: number): boolean {
+  return round > FORM_ROUNDS && round <= openRound;
+}

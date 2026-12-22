@@ -66,6 +66,8 @@ earn points when results come in, and compete on leaderboards. The product name 
 - Test runner: **Vitest** in `apps/api`. Run with `npm run test -w apps/api`.
   Tests live in `apps/api/src/routes/__tests__/`. They hit the live DB (no mocks for the DB;
   only `better-auth` is mocked). Step 9 will add scoring/locking logic tests.
+  Web UI tests: **Vitest** in `apps/web/src/__tests__/` (`npm run test -w apps/web`). They render
+  components with `react-dom/server` (`renderToStaticMarkup`): no browser, no DOM library.
 - Useful commands:
   - `npm run dev -w apps/api` / `npm run dev -w apps/web`
   - `npm run typecheck -w apps/api`
@@ -77,6 +79,7 @@ earn points when results come in, and compete on leaderboards. The product name 
   - `npm run score:results -w apps/api`
   - `npm run seed -w apps/api` / `npm run seed:clean -w apps/api` (dev only; needs `SEED_ALLOWED=true`)
   - `npm run test -w apps/api`
+  - `npm run test -w apps/web`
 
 ## Game rules (source of truth)
 
@@ -208,6 +211,7 @@ Public:
 - `GET /api/rounds/:season/:round/form`: every team's form going into round N: 5 slots for
   rounds N-5 … N-1 by the round a match belongs to, finished matches only, oldest first;
   a `null` slot = no result in that round (e.g. postponed). `teams` is `null` for rounds 1–5.
+  The fixtures page doesn't call it for rounds without form (see Team label).
 
 Signed in:
 - `/api/auth/*`: handled by Better Auth
@@ -364,8 +368,12 @@ Row 5: footer  (min-height 44px) — status text  |  Done/Edit button (open only
 - **Team label** (`TeamLabel.tsx`, shared by both card types): crest, short name, and under it
   - league position (`13th`): **current and open rounds only** (it's today's table);
   - form going into the viewed round: 5 boxes for rounds N-5 … N-1, oldest left, W/D/L
-    letter on `--form-*`, hollow box for a round with no result; a single `–` for rounds 1–5.
-  Hidden while loading or if the request fails; the page still works without it.
+    letter on `--form-*`, hollow box for a round with no result.
+  - **Rounds 1–5 and rounds after the open round** show a single `–` instead of the boxes
+    (`roundHasForm()` in shared). Decided from round numbers alone, so the `–` shows even if
+    the form request fails, and the page doesn't request form for those rounds at all.
+  The boxes line is hidden while loading or if the request fails; the page still works without it.
+  Built by `buildTeamMeta()` (`apps/web/src/teamMeta.ts`), which is what the UI test renders.
 
 - **Score column:** `[−][PICK][+][FT]` — all four elements always rendered.
   `−` and `+` steppers are `visibility:hidden` when not editing.

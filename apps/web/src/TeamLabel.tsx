@@ -11,7 +11,8 @@ export interface TeamMeta {
   position: number | null;
   /**
    * Form going into the viewed round: 5 slots for rounds N-5 … N-1 (null slot = no result).
-   * null = rounds 1–5 (shows "–"); undefined = still loading or failed (hidden).
+   * null = no form for this round (rounds 1–5 and rounds after the open round): shows "–".
+   * undefined = still loading or failed: the line is hidden.
    */
   form: (FormResult | null)[] | null | undefined;
   /** First round of the form window (N-5), for the screen-reader label. */
@@ -59,7 +60,7 @@ export function TeamLabel({ team, meta }: { team: TeamDto; meta: TeamMeta }) {
             {meta.form === null && (
               <span className="team-meta__noform">
                 <span aria-hidden="true">–</span>
-                <span className="sr-only">No form yet: fewer than {FORM_ROUNDS} previous rounds</span>
+                <span className="sr-only">No form shown for this round</span>
               </span>
             )}
             {meta.form && meta.fromRound !== null && (
