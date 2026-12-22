@@ -60,6 +60,9 @@ earn points when results come in, and compete on leaderboards. The product name 
 - Web uses `fetch` (no axios). Wrap it in a small typed helper that checks `response.ok`.
 - Validate incoming request bodies at runtime (Zod). Types alone don't validate external data.
 - The shell is zsh: avoid unmatched globs in commands (e.g. `rm -rf packages/*/node_modules`).
+- Never pipe git commands through `tail`, `head` or `grep`: a pipe hides git's errors and
+  replaces its exit code with the last command's. Always show git's full output and check its
+  exit code before reporting success (e.g. confirm a push with `git status -sb` showing no "ahead").
 - Test runner: **Vitest** in `apps/api`. Run with `npm run test -w apps/api`.
   Tests live in `apps/api/src/routes/__tests__/`. They hit the live DB (no mocks for the DB;
   only `better-auth` is mocked). Step 9 will add scoring/locking logic tests.
