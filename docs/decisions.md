@@ -204,3 +204,22 @@ falls back to the first three letters of the short name when it's missing.
 
 Alternatives considered: a fixed 2-column card grid (overflows at 640–720 px); a media-query
 breakpoint at 1024 px for the panel (cards too narrow beside it at 1024).
+
+---
+
+## Season board trophies come from the rank, not the row position
+
+- Ranks 1–3 on the **season** board show a gold, silver or bronze cup (`RankBadge`); the round
+  board keeps plain numbers, because a single round is too small a sample to celebrate.
+- The cup is picked from the **competition rank** the API already returns (`trophyTier(rank)`),
+  not from the row's position in the list. So ties follow the existing ranking for free: two
+  players tied 1st both get gold and the next player is 3rd with bronze, with no silver.
+  Using the row index would have given the second tied player a silver cup for the same score.
+- `assignRanks()` moved from the leaderboard route into `lib/assignRanks.ts` (unchanged), so
+  the tie test can run it without a database.
+- Colours are `--trophy-*` tokens. The bronze number is dark rather than the mockup's white:
+  white on bronze is 2.8:1 contrast, too faint for an 8.5 px digit.
+- Screen readers hear "Rank N" from visually hidden text; the SVG cup is `aria-hidden`.
+
+Alternatives considered: an emoji (🥇, looks different on every OS and can't be themed); a
+coloured circle (reads as a status badge rather than a trophy).

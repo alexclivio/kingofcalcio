@@ -8,6 +8,7 @@ import type {
 import { computeDisplayRound, parseKickoff } from '@footyprophet/shared';
 import { apiFetch } from './api';
 import { KitAvatar } from './KitAvatar';
+import { RankBadge } from './RankBadge';
 import Layout from './Layout';
 import './Leaderboard.css';
 
@@ -186,7 +187,7 @@ function LeaderboardTable({
             role="row"
             className={`lb-table__row${r.isOwnRow ? ' lb-table__row--own' : ''}`}
           >
-            <span role="cell" className="lb-col--rank lb-rank">{r.rank}</span>
+            <span role="cell" className="lb-col--rank lb-rank">{tab === 'season' ? <RankBadge rank={r.rank} /> : r.rank}</span>
             <span role="cell" className="lb-col--player lb-player">
               <KitAvatar userId={r.userId} username={r.username} size={24} kitPattern={r.kitPattern} kitPrimary={r.kitPrimary} kitSecondary={r.kitSecondary} kitText={r.kitText} />
               <span>{r.isOwnRow ? `You · @${r.username}` : `@${r.username}`}</span>
@@ -206,7 +207,7 @@ function LeaderboardTable({
           <>
             <div role="presentation" className="lb-ellipsis-row" aria-hidden="true">⋯</div>
             <div role="row" aria-label="Your position" className="lb-table__row lb-table__row--own lb-table__row--pinned-desktop">
-              <span role="cell" className="lb-col--rank lb-rank">{ownRow.rank}</span>
+              <span role="cell" className="lb-col--rank lb-rank">{tab === 'season' ? <RankBadge rank={ownRow.rank} /> : ownRow.rank}</span>
               <span role="cell" className="lb-col--player lb-player">
                 <KitAvatar userId={ownRow.userId} username={ownRow.username} size={24} kitPattern={ownRow.kitPattern} kitPrimary={ownRow.kitPrimary} kitSecondary={ownRow.kitSecondary} kitText={ownRow.kitText} />
                 <span>You · @{ownRow.username}</span>
@@ -513,7 +514,7 @@ export default function Leaderboard() {
       {/* ── Mobile pinned own row: only when user is outside the visible list ── */}
       {isSignedIn && ownRow && !isOwnInRows && (
         <div role="row" aria-label="Your position" className="lb-own-row-mobile">
-          <span className="lb-col--rank lb-rank">{ownRow.rank}</span>
+          <span className="lb-col--rank lb-rank">{tab === 'season' ? <RankBadge rank={ownRow.rank} /> : ownRow.rank}</span>
           <span className="lb-col--player lb-player">
             <KitAvatar userId={ownRow.userId} username={ownRow.username} size={24} kitPattern={ownRow.kitPattern} kitPrimary={ownRow.kitPrimary} kitSecondary={ownRow.kitSecondary} kitText={ownRow.kitText} />
             <span>You · @{ownRow.username}</span>

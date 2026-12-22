@@ -388,3 +388,17 @@ export function teamCode(team: Pick<TeamDto, 'tla' | 'shortName'>): string {
 export function formatSeasonLabel(season: number): string {
   return `${season}/${String((season + 1) % 100).padStart(2, '0')}`;
 }
+
+export type TrophyTier = 'gold' | 'silver' | 'bronze';
+
+/**
+ * Season-board cup for a competition rank: 1 gold, 2 silver, 3 bronze, else none.
+ * Driven by the rank alone, so ties follow the ranking: two players on rank 1 both get
+ * gold and the next player is rank 3 (bronze); there is no rank 2, so no silver.
+ */
+export function trophyTier(rank: number): TrophyTier | null {
+  if (rank === 1) return 'gold';
+  if (rank === 2) return 'silver';
+  if (rank === 3) return 'bronze';
+  return null;
+}

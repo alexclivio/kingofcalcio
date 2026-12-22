@@ -233,6 +233,7 @@ sources). Read them before building any UI step.
 | Fixtures / predictions | `docs/design/source/FixturesFull-mobile.dc.html` | `docs/design/source/FixturesFull-desktop.dc.html` |
 | Round leaderboard | `docs/design/round-leaderboard-mobile.png` | `docs/design/round-leaderboard-desktop.png` |
 | Season leaderboard | `docs/design/season-leaderboard-mobile.png` | `docs/design/season-leaderboard-desktop.png` |
+| Season board trophies | `docs/design/source/SeasonBoardTrophy-mobile.dc.html` | `docs/design/source/SeasonBoardTrophy-desktop.dc.html` |
 
 ### When to apply the design
 
@@ -270,7 +271,7 @@ in component styles.
 }
 ```
 
-Added with the fixtures redesign (in `App.css` / `Layout.css`):
+Added with the fixtures redesign (in `App.css` / `Layout.css`; trophies in `Leaderboard.css`):
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -280,7 +281,12 @@ Added with the fixtures redesign (in `App.css` / `Layout.css`):
 | `--form-text` | `#FFFFFF` | `#FFFFFF` | letter on a form box |
 | `--thead` | `#FAFBFC` | `#0F1623` | table header row |
 | `--page-max-width` | `1280px` | | header, main and footer width on every page |
+| `--trophy-gold` / `-outline` / `-text` | `#F5B82E` / `#A16207` / `#422006` | `#E2A82A` / `#8A5A0B` / `#422006` | rank 1 cup (season board) |
+| `--trophy-silver` / `-outline` / `-text` | `#CBD5E1` / `#64748B` / `#1E293B` | `#AEBACB` / `#4B5563` / `#1E293B` | rank 2 cup |
+| `--trophy-bronze` / `-outline` / `-text` | `#D08A4E` / `#8A4B1E` / `#3B1A06` | `#C07A40` / `#6B3A16` / `#2A1204` | rank 3 cup |
+| `--trophy-shine` | `#FFFFFF` | `#FFFFFF` | highlight stroke on a cup |
 
+The bronze number is dark, not the mockup's white (white on bronze is 2.8:1, too faint at 8.5 px).
 Form colours are darker than the mockup's so the white letter stays readable. A round with no
 result is a hollow `--border2` outline with no letter, so it can't be mistaken for a draw.
 
@@ -388,6 +394,12 @@ Use **standard competition ranking** (1, 2, 3, 4, 4, 6 — gaps after ties) afte
 the tiebreaker chain: total points → number of exact scores → number of correct outcomes →
 shared rank. The signed-in user's own row is **always visible**, pinned at the bottom of the
 visible list when outside the top N, with their actual rank shown.
+
+**Season board trophies** (`RankBadge.tsx`): ranks 1, 2 and 3 show a 30 px gold, silver or bronze
+cup with the number inside; rank 4+ is a plain number centred in the same 30 px box. Driven by
+the rank alone (`trophyTier()` in shared), so ties follow the ranking: two on rank 1 both get
+gold and the next is 3rd (bronze, no silver). Screen readers hear "Rank N". Used in every rank
+cell of the Season tab, pinned "you" rows included. The Round tab keeps plain numbers.
 
 ## Build order and status
 
